@@ -1,7 +1,7 @@
 # TT-Demo: feste Ticketaktionen
 
 Separates BPMN-Beispiel für **Anlegen → ausdrücklich Lesen → Delegieren → Abschließen**.
-Der [Urlaubsantrag](../tickytask-urlaub/README.md) bleibt davon getrennt und enthält keine Ticket-Worker.
+Das Beispiel ist vom [Urlaubsantrag](../urlaubsantrag/README.md) unabhängig.
 Keine Mail-, Kalender-, KI-, Timer- oder Urlaubsbuchungswirkung. Diese Quelldateien aktivieren
 keinen Worker, importieren keine Definition und verändern weder Demo noch Keycloak.
 
