@@ -70,11 +70,17 @@ API-Start mit unbekannter Proxy-Grenze; keine unterstellte alte Proxy-IP.
 
 ## Images und Datenhoheit
 
-API/Migrator und Console bleiben unverändert digestgebundene Images vom geprüften
-App-Source **4c4412d62e2ae8062e3880f7d97c9faa1f93debe**, Publisher 38661504525/a1:
-API `sha256:9994c7e309fab08f649b21cba44b13249c1eb28d474bcb4a73aa0a7a56552273`,
-Console `sha256:fa5f1b80adcc8088108d6f0d639d66106fa8f2b4b4651d1ae2e069b838f7618a`.
-Der neue Konfigurations-Source ist **keine neue App-ImageRevision**.
+API/Migrator und Console sind auf die Images des Production-Release
+**971b2b0c831947df92a65c2a9d4941cbf9b8393e** (Tag `sha-971b2b0c8319`, 23.12.2026) gebunden.
+Die Digests bezeichnen den Multiarch-Index mit linux/amd64 und linux/arm64:
+
+| Image | Index | linux/arm64 |
+|---|---|---|
+| API/Migrator | `sha256:3f576398466f7f9fa3eab4ab8e2aa469c87af58e77b6d4b22714a96eab25660d` | `sha256:e9b69a8a5957094c434f76f8b99c0c276862a775c63c8b7e3facb78d1f8977bb` |
+| Console | `sha256:eb88eecc4b125c37a2ef054ba90a958fd701fbf5e101d7a73953537f3b2da931` | `sha256:adb8664d180c19ac323058972909e321dec596cbfd20a21eeb81affbab207d94` |
+
+Dieser Stand bringt das Schema 022 mit. Ein Release aktualisiert die Demo nicht von selbst:
+Neue Digests kommen nur über eine Änderung dieser Dateien.
 
 PostgreSQL 17 verwendet den von Root geprüften offiziellen Multiarch-Index
 `sha256:2d2b8998d31037bf721cfdf764d76ba74171b4fab3431b7f72c27c56ddbdf9e3`.

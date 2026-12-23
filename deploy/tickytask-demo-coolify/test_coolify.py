@@ -82,9 +82,9 @@ class CoolifyDemoContracts(unittest.TestCase):
     def test_digest_pins_reuse_existing_images_and_verified_pg17_index(self):
         # Testzweck: Keine beweglichen Tags, kein neuer Publisher und keine emulierte Zielplattform.
         services = self.model["services"]
-        self.assertEqual(services["api"]["image"], "ghcr.io/flowzer-io/flowzer-api@sha256:9994c7e309fab08f649b21cba44b13249c1eb28d474bcb4a73aa0a7a56552273")
+        self.assertEqual(services["api"]["image"], "ghcr.io/flowzer-io/flowzer-api@sha256:3f576398466f7f9fa3eab4ab8e2aa469c87af58e77b6d4b22714a96eab25660d")
         self.assertEqual(services["migrate"]["image"], services["api"]["image"])
-        self.assertEqual(services["console"]["image"], "ghcr.io/flowzer-io/flowzer-console@sha256:fa5f1b80adcc8088108d6f0d639d66106fa8f2b4b4651d1ae2e069b838f7618a")
+        self.assertEqual(services["console"]["image"], "ghcr.io/flowzer-io/flowzer-console@sha256:eb88eecc4b125c37a2ef054ba90a958fd701fbf5e101d7a73953537f3b2da931")
         self.assertEqual(services["postgres"]["image"], "docker.io/library/postgres:17@sha256:2d2b8998d31037bf721cfdf764d76ba74171b4fab3431b7f72c27c56ddbdf9e3")
         self.assertTrue(all("platform" not in service for service in services.values()))
 
