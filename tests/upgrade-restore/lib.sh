@@ -205,6 +205,19 @@ ur_image_describe() {
   docker image inspect --format '{{.Os}}/{{.Architecture}}, erstellt {{.Created}}, Revision {{index .Config.Labels "org.opencontainers.image.revision"}}' "$1" 2>/dev/null || echo 'unbekannt'
 }
 
+# Der alte Quellstand kennt spaeter veroeffentlichte Sicherheitsmeldungen nicht; sein Restore
+# braeche am NuGet-Audit ab. Das Audit bleibt scharf: Nur die entpackte Kopie bekommt die
+# gepatchte Fassung des betroffenen transitiven Pakets (GHSA-jhxf-6qff-p2jg).
+ur_patch_legacy_packages() {
+  local props="$1/Directory.Build.props"
+  FLOWZER_PIN='  <ItemGroup Condition="'"'"'$(MSBuildProjectName)'"'"' == '"'"'WebApiEngine'"'"'">
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+' perl -0pi -e 's{(</Project>\s*)\z}{$ENV{FLOWZER_PIN}$1}' "$props"
+  grep -q 'Microsoft.Bcl.Cryptography' "$props" \
+    || { echo "Paketstand in ${props} nicht anpassbar." >&2; return 1; }
+}
+
 # Baut die API eines aelteren Stands aus dem Repository, ohne git worktree: `git archive` in
 # ein Temp-Verzeichnis und `docker build` mit dem Dockerfile.api jenes Stands. Fehlt der Commit
 # im flachen Klon (CI), wird genau er nachgeladen.
@@ -220,6 +233,7 @@ ur_build_image_from_commit() {
   rm -rf "$source_dir"
   mkdir -p "$source_dir"
   git -C "$UR_REPO_ROOT" archive "$commit" | tar -x -C "$source_dir"
+  ur_patch_legacy_packages "$source_dir" || return 1
   echo "Baue ${image} aus ${commit:0:12} (Dockerfile.api jenes Stands) ..."
   if ! docker build --label "org.opencontainers.image.revision=${commit}" \
       -f "${source_dir}/Dockerfile.api" -t "$image" "$source_dir" >>"$build_log" 2>&1; then
