@@ -60,7 +60,8 @@ export function Segmented<T extends string>({
               active ? 'bg-surface text-text shadow-card' : 'text-muted hover:text-text bg-transparent',
             )}
           >
-            {option.label}
+            {/* Leerzeichen trennt Beschriftung und Anzahl im zugänglichen Namen; im Flex-Layout unsichtbar. */}
+            {option.label}{' '}
             {option.count !== undefined && (
               <span
                 className="min-w-[18px] rounded-full px-1.5 text-center text-[11px] font-bold"
