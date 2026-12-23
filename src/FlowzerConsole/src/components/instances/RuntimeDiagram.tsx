@@ -69,8 +69,9 @@ export function RuntimeDiagram({
                   )}
                 >
                   <Icon name={RUNTIME_STATUS_ICON[status]} size={16} />
-                  <span>{nodeLabel(model, flowNodeId)}</span>
-                  <span className="text-muted">{RUNTIME_STATUS_LABEL[status]}</span>
+                  {/* Leerzeichen trennen die Teile im zugänglichen Namen; im Flex-Layout unsichtbar. */}
+                  <span>{nodeLabel(model, flowNodeId)}</span>{' '}
+                  <span className="text-muted">{RUNTIME_STATUS_LABEL[status]}</span>{' '}
                   {node.tokenCount > 1 && <span className="font-mono">×{node.tokenCount}</span>}
                 </button>
               </li>
