@@ -15,7 +15,7 @@ Drittanbieter-Code und daher ausgenommen.
 
 Ein ⚠️ markiert Pakete, deren Lizenz manuell geprüft werden sollte (nicht ohne
 Weiteres als unproblematisch für eine MPL-2.0-Nutzung eingestuft, unklar oder nicht
-automatisch ermittelbar). Aktuell 6 von 79
+automatisch ermittelbar). Aktuell 6 von 80
 Einträgen.
 
 ## .NET (NuGet)
@@ -32,6 +32,7 @@ den nuspec-Metadaten des lokalen NuGet-Cache.
 | Microsoft.AspNetCore.Authentication.OpenIdConnect | 10.0.11 | MIT | `src/WebApiEngine/WebApiEngine.csproj` |
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.6 | MIT | `src/WebApiEngine.Tests/WebApiEngine.Tests.csproj` |
 | Microsoft.AspNetCore.OpenApi | 10.0.11 | MIT | `src/WebApiEngine/WebApiEngine.csproj` |
+| Microsoft.Bcl.Cryptography | 10.0.16 | MIT | `src/WebApiEngine/WebApiEngine.csproj` |
 | Microsoft.ClearScript.V8 | 7.5.0 | MIT (siehe eingebettete License.txt) | `src/Flowzer.Shared/Flowzer.Shared.csproj`, `src/core-engine/core-engine.csproj` |
 | Microsoft.ClearScript.V8.Native.linux-arm64 ⚠️ | 7.5.0 | siehe mitgelieferte Lizenzdatei "License.txt" im Paket (nicht automatisch als SPDX-Kennung bestimmbar) | `src/FlowzerDmn.Tests/FlowzerDmn.Tests.csproj`, `src/WebApiEngine.Tests/WebApiEngine.Tests.csproj`, `src/core-engine-tests/core-engine-tests.csproj`, `src/core-engine/core-engine.csproj` |
 | Microsoft.ClearScript.V8.Native.linux-x64 ⚠️ | 7.5.0 | siehe mitgelieferte Lizenzdatei "License.txt" im Paket (nicht automatisch als SPDX-Kennung bestimmbar) | `src/FlowzerDmn.Tests/FlowzerDmn.Tests.csproj`, `src/WebApiEngine.Tests/WebApiEngine.Tests.csproj`, `src/core-engine-tests/core-engine-tests.csproj`, `src/core-engine/core-engine.csproj` |

@@ -237,19 +237,24 @@ public partial class BpmnBusinessLogic
     /// </summary>
     private async Task CancelCalledInstances(ITransactionalStorage storageSystem, Guid instanceId)
     {
-        var all = (await storageSystem.InstanceStorage.GetAllInstances()).ToArray();
         var pending = new Queue<Guid>([instanceId]);
         var cancelled = new HashSet<Guid> { instanceId };
 
         while (pending.TryDequeue(out var currentId))
         {
-            foreach (var child in all.Where(candidate => candidate.ParentInstanceId == currentId))
+            // Jeder Knoten in der Schlange ist bereits gesperrt. Seine Kinder erst jetzt lesen:
+            // Ein paralleler Schreiber (weiteres API-Replikat) kann bis zum Erhalt der Sperre
+            // noch einen Aufruf gestartet haben, den eine frühere Übersicht nicht enthielte.
+            var children = (await storageSystem.InstanceStorage.GetAllInstances())
+                .Where(candidate => candidate.ParentInstanceId == currentId)
+                .ToArray();
+            foreach (var child in children)
             {
                 if (!cancelled.Add(child.InstanceId)) continue;
                 pending.Enqueue(child.InstanceId);
 
                 await storageSystem.InstanceStorage.LockForMutation(child.InstanceId);
-                // Der Gesamtbestand ist nur die Beziehungsübersicht: Zustand nach dem
+                // Die Kinderliste ist nur die Beziehungsübersicht: Zustand nach dem
                 // Datenbanklock frisch lesen, damit paralleler Abschluss nicht rückgängig wird.
                 var current = await TryGetInstance(storageSystem, child.InstanceId);
                 if (current is null) continue;

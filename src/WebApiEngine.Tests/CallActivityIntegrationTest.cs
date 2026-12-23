@@ -1,6 +1,7 @@
 using System.Dynamic;
 using System.Net;
 using System.Net.Http.Json;
+using System.Reflection;
 using core_engine;
 using FilesystemStorageSystem;
 using FluentAssertions;
@@ -347,6 +348,35 @@ public sealed class CallActivityIntegrationTest
             .Single(token => token.ParentTokenId is null).Withdrawal.Should().Be(firstAudit);
     }
 
+    // Testzweck: Startet ein paralleler Schreiber noch einen Enkelvorgang, während der Abbruch
+    // auf die Sperre des Kindes wartet, muss der Abbruch auch diesen Enkel beenden.
+    [Test]
+    public async Task Cancel_ShouldIncludeGrandchildCommittedBeforeTheChildLockWasGranted()
+    {
+        using var context = new AuthenticatedWorkflowTestContext();
+        var provider = new FileSystemTransactionalStorageProvider();
+        var engine = new BpmnBusinessLogic(provider);
+        await DeployAsync(provider, engine, CalledDefinitionId, CalledXml());
+        await DeployAsync(provider, engine, CallerDefinitionId, CallerXml());
+        var parent = await engine.StartProcessInstance(CallerDefinitionId, Variables(("antragsnummer", "4711")));
+        var child = (await ChildrenAsync(provider, parent.InstanceId)).Single();
+        var late = await engine.StartProcessInstance(CalledDefinitionId, Variables());
+        using (var storage = provider.GetTransactionalStorage())
+        {
+            var grandchild = await storage.InstanceStorage.GetProcessInstance(late.InstanceId);
+            grandchild.Tokens.Single(token => token.ParentTokenId is null).CallingInstanceId = child.InstanceId;
+            grandchild.ParentInstanceId = child.InstanceId;
+            await storage.InstanceStorage.AddOrUpdateInstance(grandchild);
+            storage.CommitChanges();
+        }
+
+        var racing = new BpmnBusinessLogic(new LateGrandchildProvider(provider, child.InstanceId, late.InstanceId));
+        await racing.CancelInstance(parent.InstanceId);
+
+        (await InstanceAsync(provider, child.InstanceId)).State.Should().Be(ProcessInstanceState.Terminated);
+        (await InstanceAsync(provider, late.InstanceId)).State.Should().Be(ProcessInstanceState.Terminated);
+    }
+
     // Testzweck: Wer den aufrufenden Vorgang angestoßen hat, sieht auch den aufgerufenen — sonst
     // bräche die Sicht auf den eigenen Vorgang genau an der Call Activity ab.
     [Test]
@@ -378,6 +408,49 @@ public sealed class CallActivityIntegrationTest
             using var forbidden = await stranger.GetAsync($"/instance/{child.InstanceId}");
             forbidden.StatusCode.Should().Be(HttpStatusCode.NotFound);
         }
+    }
+
+    /// <summary>Zeigt den Enkel in der Gesamtliste erst, nachdem die Sperre des Kindes erteilt ist.</summary>
+    private sealed class LateGrandchildProvider(
+        ITransactionalStorageProvider inner, Guid childId, Guid grandchildId) : ITransactionalStorageProvider
+    {
+        public ITransactionalStorage GetTransactionalStorage()
+        {
+            var storage = inner.GetTransactionalStorage();
+            var childLocked = false;
+            var instances = InterceptingProxy.Wrap<IInstanceStorage>(storage.InstanceStorage, (method, arguments, next) =>
+            {
+                if (method.Name == nameof(IInstanceStorage.LockForMutation) && childId.Equals(arguments![0]))
+                    childLocked = true;
+                return method.Name == nameof(IInstanceStorage.GetAllInstances) && !childLocked
+                    ? WithoutGrandchild((Task<IEnumerable<ProcessInstanceInfo>>)next()!)
+                    : next();
+            });
+            return InterceptingProxy.Wrap<ITransactionalStorage>(storage, (method, _, next) =>
+                method.Name == $"get_{nameof(IStorageSystem.InstanceStorage)}" ? instances : next());
+        }
+
+        private async Task<IEnumerable<ProcessInstanceInfo>> WithoutGrandchild(
+            Task<IEnumerable<ProcessInstanceInfo>> all) =>
+            (await all).Where(instance => instance.InstanceId != grandchildId).ToArray();
+    }
+
+    /// <summary>Kleiner Aufruf-Abfänger für Ablageschnittstellen, nur für diesen Test.</summary>
+    public class InterceptingProxy : DispatchProxy
+    {
+        private object _target = null!;
+        private Func<MethodInfo, object?[]?, Func<object?>, object?> _intercept = null!;
+
+        public static T Wrap<T>(T target, Func<MethodInfo, object?[]?, Func<object?>, object?> intercept) where T : class
+        {
+            var proxy = Create<T, InterceptingProxy>();
+            ((InterceptingProxy)(object)proxy)._target = target;
+            ((InterceptingProxy)(object)proxy)._intercept = intercept;
+            return proxy;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            _intercept(targetMethod!, args, () => targetMethod!.Invoke(_target, args));
     }
 
     private static ExpandoObject Variables(params (string Key, object? Value)[] values)
