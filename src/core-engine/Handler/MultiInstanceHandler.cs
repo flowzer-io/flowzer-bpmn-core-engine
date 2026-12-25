@@ -147,13 +147,9 @@ public class MultiInstanceHandler : DefaultFlowNodeHandler
                         flowNodeWithoutLoop.ApplyResolveExpression<FlowNode>(
                             processInstance.FlowzerConfig.ExpressionHandler.ResolveString,
                             processInstance.GetProcessToken(token).Variables!), //ist das korrekt? muss hier nicht eine gemerged menge alle "effektiven" variablen angegeben werden?
-                    ActiveBoundaryEvents = processInstance.Process
-                        .FlowElements
-                        .OfType<BoundaryEvent>()
-                        .Where(b => b.AttachedToRef.Id == flowNodeWithoutLoop.Id)
-                        .Select(b => b.ApplyResolveExpression<BoundaryEvent>(
-                            processInstance.FlowzerConfig.ExpressionHandler.ResolveString,
-                            processInstance.GetProcessToken(token).Variables!)).ToList(),
+                    // Angeheftete Ereignisse gelten der ganzen Mehrfachausführung und stehen
+                    // deshalb nur an ihrem Körper, sonst löste jeder Durchlauf sie erneut aus.
+                    ActiveBoundaryEvents = [],
                     Variables = dataObj,
                     ParentTokenId = token.Id,
                     ProcessInstanceId = token.ProcessInstanceId,

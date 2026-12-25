@@ -83,20 +83,53 @@ public class MultiInstanceTest
         instance.ProcessInstanceState.Should().Be(ProcessInstanceState.Completed);
     }
 
+    // Testzweck: Ein angeheftetes Ereignis gilt der ganzen Mehrfachausführung. Es löst genau
+    // einmal aus und zieht alle Durchläufe zurück, auch wenn der Fehler in einem davon entsteht.
+    [TestCase("timer")]
+    [TestCase("signal")]
+    [TestCase("error")]
+    public async System.Threading.Tasks.Task BoundaryEvent_ShouldInterruptAllRunsOnce(string kind)
+    {
+        var definition = kind switch
+        {
+            "timer" => "<bpmn:timerEventDefinition><bpmn:timeDuration>PT1M</bpmn:timeDuration></bpmn:timerEventDefinition>",
+            "signal" => """<bpmn:signalEventDefinition signalRef="Sig" />""",
+            _ => "<bpmn:errorEventDefinition />"
+        };
+        var instance = await Start("serviceTask", string.Format(ServiceTask, ""), "[\"a\",\"b\",\"c\"]", false,
+            boundary: $"""
+                <bpmn:boundaryEvent id="B" attachedToRef="T"><bpmn:outgoing>F3</bpmn:outgoing>{definition}</bpmn:boundaryEvent>
+                <bpmn:userTask id="After" name="After"><bpmn:incoming>F3</bpmn:incoming></bpmn:userTask>
+                <bpmn:sequenceFlow id="F3" sourceRef="B" targetRef="After" />
+                """);
+
+        switch (kind)
+        {
+            case "timer": instance.HandleTime(DateTime.UtcNow.AddHours(1)); break;
+            case "signal": instance.HandleSignal("Abbruch"); break;
+            default: instance.ThrowBpmnError(instance.GetActiveServiceTasks().First().Id, "KAPUTT"); break;
+        }
+
+        instance.GetActiveServiceTasks().Should().BeEmpty();
+        instance.HandleTaskResult(instance.GetActiveUserTasks().Should().ContainSingle().Subject.Id, null);
+        instance.ProcessInstanceState.Should().Be(ProcessInstanceState.Completed);
+    }
+
     private static Token Body(InstanceEngine instance) => instance.Tokens.Single(token =>
         token.CurrentFlowNode is Activity { LoopCharacteristics: MultiInstanceLoopCharacteristics });
 
     private static async Task<InstanceEngine> Start(
-        string element, string content, string list, bool sequential, string attributes = "")
+        string element, string content, string list, bool sequential, string attributes = "",
+        string boundary = "")
     {
         var xml = $"""
             <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" id="Defs" targetNamespace="http://bpmn.io/schema/bpmn">
-              <bpmn:message id="Msg" name="Antwort" />
+              <bpmn:message id="Msg" name="Antwort" /><bpmn:signal id="Sig" name="Abbruch" />
               <bpmn:process id="P" isExecutable="true">
                 <bpmn:startEvent id="S"><bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="={list.Replace("\"", "&#34;")}" target="liste" /></zeebe:ioMapping></bpmn:extensionElements><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
                 <bpmn:{element} id="T" name="T" {attributes}>{content}<bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing>
                   <bpmn:multiInstanceLoopCharacteristics isSequential="{(sequential ? "true" : "false")}"><bpmn:extensionElements><zeebe:loopCharacteristics inputCollection="=liste" inputElement="item" /></bpmn:extensionElements></bpmn:multiInstanceLoopCharacteristics>
-                </bpmn:{element}>
+                </bpmn:{element}>{boundary}
                 <bpmn:endEvent id="E"><bpmn:incoming>F2</bpmn:incoming></bpmn:endEvent>
                 <bpmn:sequenceFlow id="F1" sourceRef="S" targetRef="T" /><bpmn:sequenceFlow id="F2" sourceRef="T" targetRef="E" />
               </bpmn:process>
