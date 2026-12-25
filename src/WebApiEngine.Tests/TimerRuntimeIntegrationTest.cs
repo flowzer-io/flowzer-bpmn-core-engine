@@ -353,6 +353,40 @@ public class TimerRuntimeIntegrationTest
         storage.Instances[instance.InstanceId].IsFinished.Should().BeTrue();
     }
 
+    // Testzweck: Beim Hochlauf kann ein anderer API-Prozess eine Instanz seit der Übersicht
+    // schon weitergeführt haben. Ihr alter Stand darf erledigte Timer nicht zurückschreiben.
+    [Test]
+    public async Task Load_ShouldNotRestoreTimers_OfAnInstanceThatAdvancedMeanwhile()
+    {
+        var process = ParseSingleProcess(CreateIntermediateTimerXml());
+        ProcessInstanceInfo Stored(InstanceEngine engine, Guid instanceId) => new()
+        {
+            InstanceId = instanceId,
+            metaDefinitionId = "definition-timer-catch",
+            DefinitionId = Guid.Empty,
+            ProcessId = process.Id,
+            Tokens = engine.Tokens,
+            IsFinished = engine.IsFinished,
+            State = engine.State,
+            MessageSubscriptionCount = 0,
+            SignalSubscriptionCount = 0,
+            UserTaskSubscriptionCount = 0,
+            ServiceSubscriptionCount = 0
+        };
+        var instanceId = Guid.NewGuid();
+        var advanced = new ProcessEngine(process).StartProcess();
+        advanced.HandleTime(DateTime.UtcNow.AddDays(1));
+        var storage = new TimerRuntimeTestStorage
+        {
+            StaleActiveInstances = [Stored(new ProcessEngine(process).StartProcess(), instanceId)]
+        };
+        storage.Instances[instanceId] = Stored(advanced, instanceId);
+
+        await new BpmnBusinessLogic(new TestTransactionalStorageProvider(storage)).LoadAsync();
+
+        storage.TimerSubscriptions.Should().BeEmpty();
+    }
+
     // Testzweck: Deckt den Fall „Handle Time Should Advance Due Boundary Timer And Clear Persisted Boundary Timer“ ab.
     [Test]
     public async Task HandleTime_ShouldAdvanceDueBoundaryTimer_AndClearPersistedBoundaryTimer()
@@ -568,6 +602,9 @@ public class TimerRuntimeIntegrationTest
         public Dictionary<Guid, ProcessInstanceInfo> Instances { get; } = [];
         public List<TimerSubscription> TimerSubscriptions { get; } = [];
 
+        /// <summary>Eine inzwischen überholte Übersicht, wie sie ein zweiter API-Prozess hinterlässt.</summary>
+        public ProcessInstanceInfo[]? StaleActiveInstances { get; init; }
+
         public IDefinitionStorage DefinitionStorage => new TestDefinitionStorage(this);
 
         public IFolderStorage FolderStorage { get; } = new InMemoryFolderStorage();
@@ -726,7 +763,8 @@ public class TimerRuntimeIntegrationTest
         }
 
         public Task<IEnumerable<ProcessInstanceInfo>> GetAllActiveInstances() =>
-            Task.FromResult(storage.Instances.Values.Where(instance => !instance.IsFinished).AsEnumerable());
+            Task.FromResult(storage.StaleActiveInstances
+                ?? storage.Instances.Values.Where(instance => !instance.IsFinished).AsEnumerable());
 
         public Task<IEnumerable<ProcessInstanceInfo>> GetAllInstances() =>
             Task.FromResult(storage.Instances.Values.AsEnumerable());

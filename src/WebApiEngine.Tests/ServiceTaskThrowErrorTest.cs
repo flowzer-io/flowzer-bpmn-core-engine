@@ -57,6 +57,32 @@ public class ServiceTaskThrowErrorTest
         openJobs.Should().NotContain(open => open.Id == job.Id);
     }
 
+    // Testzweck: Zwischen Besitzpruefung und Instanzsperre kann ein zweiter API-Prozess den
+    // Auftrag neu vergeben haben. Die verspaetete Fehlermeldung darf den Vorgang dann nicht auf
+    // den Fehlerpfad schicken, genauso wenig wie ein verspaeteter Abschluss.
+    [Test]
+    public async Task ThrowError_ShouldNotWin_WhenTheJobWasReassignedMeanwhile()
+    {
+        using var context = new ErrorWorkerContext();
+        await context.DeployProcess(BoundaryProcessXml);
+        var instance = await context.BusinessLogic.StartProcessInstance("Definitions_ThrowError");
+        var stale = (await context.JobService.FetchAndLock("bonitaet", UserId, "worker-a", 10, TimeSpan.FromMinutes(5))).Single();
+        using (var storage = context.Provider.GetTransactionalStorage())
+        {
+            var reassigned = (await storage.ServiceTaskStorage.GetJob(stale.Id))!;
+            reassigned.LockedBy = ServiceTaskJobService.BuildLockOwner(UserId, "worker-b");
+            await storage.ServiceTaskStorage.SaveJob(reassigned);
+            storage.CommitChanges();
+        }
+
+        var report = () => context.BusinessLogic.ThrowServiceTaskJobError(stale, "BONITAET", null, null);
+
+        await report.Should().ThrowAsync<ServiceTaskLeaseLostException>();
+        (await context.GetInstance(instance.InstanceId)).Tokens
+            .Single(token => token.CurrentFlowNode?.Id == "ServiceTask_1").State.Should().Be(FlowNodeState.Active);
+        (await context.JobService.GetAll()).Should().ContainSingle().Which.LockedBy.Should().EndWith("worker-b");
+    }
+
     // Testzweck: Ohne passendes Boundary scheitert die Instanz mit einer Begruendung, die den
     // unbehandelten Fehlercode benennt.
     [Test]
