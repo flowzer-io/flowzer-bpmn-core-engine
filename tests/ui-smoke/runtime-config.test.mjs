@@ -140,6 +140,26 @@ for (const file of ['compose.runtime.yml', 'compose.coolify.yaml']) {
     assert.equal(enabled.Connectors__Email__AllowedRecipientDomains__0, 'maass.it');
     assert.equal(enabled.Connectors__Email__Smtp__Host, 'smtp.example.invalid');
   });
+
+  // Testzweck: Die Formulareinbettung bleibt standardmäßig zu. Eine Aktivierung muss API und
+  // Konsole dieselben Origins geben, sonst bleibt /embed.html zu oder die API lehnt ab.
+  test(`${file}: Formulareinbettung bleibt aus und erreicht API und Konsole gemeinsam`, () => {
+    const disabled = configuration(file);
+    assert.equal(disabled.api.environment.FormEmbedding__Enabled, 'false');
+    assert.equal(disabled.console.environment.FLOWZER_EMBED_API_ORIGIN, '');
+    assert.equal(disabled.console.environment.FLOWZER_EMBED_HOST_ORIGINS, '');
+
+    const { api, console } = configuration(file, {
+      FLOWZER_EMBED_ENABLED: 'true',
+      FLOWZER_EMBED_API_ORIGIN: 'https://flowzer.example.invalid',
+      FLOWZER_EMBED_HOST_ORIGINS: 'https://host.example.invalid',
+    });
+    assert.equal(api.environment.FormEmbedding__Enabled, 'true');
+    assert.equal(api.environment.FormEmbedding__PublicOrigin, 'https://flowzer.example.invalid');
+    assert.equal(api.environment.FormEmbedding__AllowedHostOrigins__0, 'https://host.example.invalid');
+    assert.equal(console.environment.FLOWZER_EMBED_API_ORIGIN, 'https://flowzer.example.invalid');
+    assert.equal(console.environment.FLOWZER_EMBED_HOST_ORIGINS, 'https://host.example.invalid');
+  });
 }
 
 // Testzweck: migrate und api laufen mit einem Init-Prozess als PID 1 (`init: true`). Ohne ihn

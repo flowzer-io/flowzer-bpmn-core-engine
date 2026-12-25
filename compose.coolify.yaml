@@ -109,6 +109,11 @@ services:
       IdentityDirectory__ClientId: "${FLOWZER_DIRECTORY_CLIENT_ID:-}"
       IdentityDirectory__ClientSecret: "${FLOWZER_DIRECTORY_CLIENT_SECRET:-}"
       IdentityDirectory__SyncIntervalSeconds: "${FLOWZER_DIRECTORY_SYNC_INTERVAL_SECONDS:-300}"
+      # Opt-in: Formulare in genau einer Host-Anwendung einbetten (docs/FORM-EMBED-LINKS.md).
+      # Die Konsole erhaelt dieselben beiden Origins und liefert erst damit /embed.html aus.
+      FormEmbedding__Enabled: "${FLOWZER_EMBED_ENABLED:-false}"
+      FormEmbedding__PublicOrigin: "${FLOWZER_EMBED_API_ORIGIN:-}"
+      FormEmbedding__AllowedHostOrigins__0: "${FLOWZER_EMBED_HOST_ORIGINS:-}"
       # Das Gateway laeuft im selben Docker-Netz; nur von dort wird der Weiterleitungsheader
       # geglaubt. Ohne diese Angabe zaehlt jedes anonyme Kontingent gegen die Proxy-Adresse.
       ForwardedHeaders__KnownNetworks__0: "${FLOWZER_TRUSTED_PROXY_NETWORK:-172.16.0.0/12}"
@@ -163,6 +168,8 @@ services:
       # Akzentfarbe fuer das Erscheinungsbild des Unternehmens: iris, teal, emerald,
       # amber oder rose. Gilt fuer alle; es gibt keine persoenliche Einstellung dafuer.
       FLOWZER_ACCENT: "${FLOWZER_ACCENT:-iris}"
+      FLOWZER_EMBED_API_ORIGIN: "${FLOWZER_EMBED_API_ORIGIN:-}"
+      FLOWZER_EMBED_HOST_ORIGINS: "${FLOWZER_EMBED_HOST_ORIGINS:-}"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health/ready >/dev/null 2>&1 || exit 1"]
       interval: 15s
