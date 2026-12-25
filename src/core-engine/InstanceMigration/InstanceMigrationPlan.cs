@@ -119,5 +119,11 @@ public enum InstanceMigrationProblemCode
     /// Umzug nicht mit; das Kind liefe weiter gegen ein Token, das inzwischen zu einem anderen
     /// Modell gehört. Kindinstanzen selbst sind normal migrierbar.
     /// </summary>
-    CallActivityWaiting
+    CallActivityWaiting,
+
+    /// <summary>
+    /// Der Token wartet an einem zusammenführenden Gateway, das den Sequenzfluss, über den er
+    /// kam, im Zielmodell nicht mehr als Eingang hat. Der Join zählte ihn nie mit.
+    /// </summary>
+    IncomingFlowMissing
 }

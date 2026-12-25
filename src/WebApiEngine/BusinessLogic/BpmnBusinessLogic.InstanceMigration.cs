@@ -1,4 +1,5 @@
 using BPMN.Common;
+using BPMN.Flowzer;
 using BPMN.Flowzer.Events;
 using BPMN.Foundation;
 using BPMN.HumanInteraction;
@@ -401,7 +402,7 @@ public partial class BpmnBusinessLogic
             instance.InstanceId, resolved.Target.Id, MovedServiceTaskNodes(engine, movedTokenIds));
 
     /// <summary>
-    /// Die Zielknoten der bewegten Service-Task-Tokens, aus dem bereits umgezogenen Tokenstand:
+    /// Die Zielknoten der bewegten Tokens mit Worker-Auftrag, aus dem bereits umgezogenen Tokenstand:
     /// Sein Element traegt den aufgeloesten Namen, genau den, den das Anlegen eines neuen
     /// Auftrags schreiben wuerde.
     /// </summary>
@@ -413,8 +414,8 @@ public partial class BpmnBusinessLogic
 
         var movedNodes = engine.Tokens
             .Where(token => movedTokenIds.Contains(token.Id))
-            .Select(token => (token.Id, FlowNode: token.CurrentFlowNode as BPMN.Activities.ServiceTask))
-            .Where(entry => entry.FlowNode is not null)
+            .Select(token => (token.Id, FlowNode: token.CurrentFlowNode))
+            .Where(entry => entry.FlowNode is IFlowzerWorkerTask { Implementation.Length: > 0 })
             .ToDictionary(entry => entry.Id, entry => new ServiceTaskJobNode(
                 entry.FlowNode!.Id, entry.FlowNode.Name));
 
@@ -560,7 +561,7 @@ public partial class BpmnBusinessLogic
         ProcessInstanceInfo instance)
     {
         var waitingServiceTokens = WaitingTokens(instance)
-            .Where(token => token.CurrentFlowNode is BPMN.Activities.ServiceTask)
+            .Where(token => token.CurrentFlowNode is IFlowzerWorkerTask { Implementation.Length: > 0 })
             .Select(token => token.Id)
             .ToHashSet();
         if (waitingServiceTokens.Count == 0) return [];
@@ -574,7 +575,7 @@ public partial class BpmnBusinessLogic
             .Select(job => new InstanceMigrationFinding(
                 InstanceMigrationCodes.ServiceTaskJobInProgress,
                 job.FlowNodeId,
-                "A worker currently holds the job of this service task."))
+                "A worker currently holds the job of this step."))
             .ToArray();
     }
 
