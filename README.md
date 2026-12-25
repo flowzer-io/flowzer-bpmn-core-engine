@@ -278,6 +278,7 @@ Beide Wege bauen dieselben Images und deployen über dieselben wiederverwendbare
 - [docs/DMN.md](docs/DMN.md) – Entscheidungstabellen: Parser, Hit-Policies, Ergebnisform, Entscheidungskatalog und Business-Rule-Task
 - [packages/flowzer-sdk/README.md](packages/flowzer-sdk/README.md) – hostneutraler TypeScript-Client für Aufgaben- und Formularintegration
 - [packages/flowzer-react/README.md](packages/flowzer-react/README.md) – optionale darstellungsfreie React-Hooks und Controller
+- [packages/n8n-nodes-flowzer/README.md](packages/n8n-nodes-flowzer/README.md) – n8n-Baustein: Service-Tasks abonnieren und mit n8n-Workflows bearbeiten
 - [docs/HOST-INTEGRATION.md](docs/HOST-INTEGRATION.md) – Eigentums-, Authentisierungs-, Cache- und Integrationsgrenzen
 - [src/FlowzerConsole/README.md](src/FlowzerConsole/README.md) – Oberfläche: Konfiguration, lokale Starts, Aufbau
 - [CONTRIBUTING.md](CONTRIBUTING.md) – Leitfaden für Beiträge über GitHub

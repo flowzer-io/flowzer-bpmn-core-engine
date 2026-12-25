@@ -1,0 +1,43 @@
+import type { IDataObject, IExecuteFunctions, ITriggerFunctions } from 'n8n-workflow';
+
+type Context = IExecuteFunctions | ITriggerFunctions;
+
+/** Ein Auftrag, wie `POST /job/fetch` ihn liefert. Der Workflow bekommt ihn unverändert. */
+export interface FlowzerJob extends IDataObject {
+  id: string;
+  /** Worker-Kennung dieser Vergabe; Flowzer nimmt Rückmeldungen nur mit ihr an. */
+  lockedBy: string;
+}
+
+/** Antwort von Flowzer mit einem Fehlerstatus. */
+export class FlowzerError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+/** Sendet eine Worker-Anfrage an `/job/<path>`. */
+export async function postJob(context: Context, path: string, body: IDataObject): Promise<IDataObject> {
+  const { baseUrl } = await context.getCredentials('flowzerOAuth2Api');
+  const request = context.helpers.httpRequestWithAuthentication.call(context, 'flowzerOAuth2Api', {
+    method: 'POST',
+    url: `${String(baseUrl).trim().replace(/\/+$/, '')}/job/${path}`,
+    body,
+    json: true,
+    timeout: 30_000,
+    disableFollowRedirect: true,
+    returnFullResponse: true,
+    // Ein 401 muss als Fehler ankommen, sonst erneuert n8n das abgelaufene Token nicht.
+    ignoreHttpStatusErrors: { ignore: true, except: [401] },
+  });
+  const { statusCode, body: result } = await request.catch((error: Error) => {
+    // Nur die Meldung weitergeben: Das Fehlerobjekt enthält die Anfrage samt Token.
+    throw new Error(`Flowzer request failed: ${error.message}`);
+  }) as { statusCode: number; body?: IDataObject };
+
+  if (statusCode !== 200 || result?.successful !== true) {
+    const reason = result?.errorMessage ?? result?.detail ?? 'no details. Check the roles of the client and the Flowzer URL.';
+    throw new FlowzerError(`Flowzer (HTTP ${statusCode}): ${reason}`, statusCode);
+  }
+  return result;
+}
