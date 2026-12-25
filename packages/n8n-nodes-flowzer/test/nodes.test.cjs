@@ -68,7 +68,7 @@ test('Flowzer node rejects several items and failed responses', async () => {
   };
   await assert.rejects(run(ok(), [{ json: {} }, { json: {} }]), /exactly one result/);
   await assert.rejects(run(gone), /HTTP 404.*not found/);
-  await assert.rejects(run({ statusCode: 200, body: '<html>' }), /check the Flowzer URL/);
+  await assert.rejects(run({ statusCode: 200, body: '<html>' }), /and the Flowzer URL/);
 });
 
 // Testzweck: Es laufen nie mehr Ausführungen als erlaubt; nach einem Ende folgt der nächste Auftrag.
@@ -93,6 +93,7 @@ test('trigger renews the lease until the execution ends', async (t) => {
   mock.timers.tick(60_000);
   await settled();
   assert.deepEqual(reports(), [['j1/lease', { workerId: 'n8n:wf1', lockSeconds: 300 }]]);
+  assert.equal(trigger.requests.filter(([path]) => path === 'fetch').length, 1); // kein neuer Abruf
 
   trigger.executions[0].done.resolve({ status: 'success', data: { resultData: {} } });
   await settled();

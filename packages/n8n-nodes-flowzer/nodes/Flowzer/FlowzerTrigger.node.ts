@@ -30,22 +30,23 @@ async function runJob(context: ITriggerFunctions, job: FlowzerJob): Promise<void
 
   const done = context.helpers.createDeferredPromise<IRun>();
   const renewal = setInterval(() => void report('lease', { lockSeconds: LOCK_SECONDS }), RENEW_MS);
-  let failure: IDataObject;
-  try {
-    context.emit([[{ json: job }]], undefined, done);
-    const run = await done.promise;
-    const error = run.data.resultData.error;
-    // Ohne Rückmeldung bekäme ein anderer Lauf den Auftrag nach Ablauf der Sperre erneut.
-    // Ein neuer Versuch hilft hier nicht, deshalb bleibt der Auftrag als Störung liegen.
-    failure = error || run.status === 'canceled'
-      ? { errorMessage: `n8n: ${error?.message ?? 'execution canceled'}` }
-      : { errorMessage: `n8n: workflow ended (${run.status}) without completing the job`, retries: 0 };
-  } catch (error) {
-    failure = { errorMessage: `n8n: ${(error as Error).message}` };
-  } finally {
-    clearInterval(renewal);
-  }
+  context.emit([[{ json: job }]], undefined, done);
+  const failure = await done.promise.then(
+    describeEnd,
+    (error: Error) => ({ errorMessage: `n8n: ${error.message}` }),
+  );
+  clearInterval(renewal);
   await report('fail', failure);
+}
+
+/** Meldung für den Fall, dass der Workflow den Auftrag nicht selbst abgeschlossen hat. */
+function describeEnd({ status, data }: IRun): IDataObject {
+  const { error } = data.resultData;
+  if (error) return { errorMessage: `n8n: ${error.message}` };
+  if (status === 'canceled') return { errorMessage: 'n8n: execution canceled' };
+  // Der Workflow hat keine Rückmeldung vorgesehen oder wartet. Ein neuer Versuch hilft nicht,
+  // deshalb bleibt der Auftrag als Störung liegen.
+  return { errorMessage: `n8n: workflow ended (${status}) without completing the job`, retries: 0 };
 }
 
 /** Abonniert einen Auftragstyp und startet je Auftrag eine Ausführung. */

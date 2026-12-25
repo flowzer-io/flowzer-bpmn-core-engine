@@ -2,10 +2,9 @@ import type { IDataObject, IExecuteFunctions, ITriggerFunctions } from 'n8n-work
 
 type Context = IExecuteFunctions | ITriggerFunctions;
 
-/** Ein Auftrag, wie `POST /job/fetch` ihn liefert; hier stehen nur die benutzten Felder. */
+/** Ein Auftrag, wie `POST /job/fetch` ihn liefert. Der Workflow bekommt ihn unverändert. */
 export interface FlowzerJob extends IDataObject {
   id: string;
-  variables: IDataObject;
 }
 
 /** Antwort von Flowzer mit einem Fehlerstatus. */
@@ -39,7 +38,7 @@ export async function postJob(context: Context, path: string, body: IDataObject)
   }) as { statusCode: number; body?: IDataObject };
 
   if (statusCode !== 200 || result?.successful !== true) {
-    const reason = result?.errorMessage ?? result?.detail ?? 'unexpected response, check the Flowzer URL';
+    const reason = result?.errorMessage ?? result?.detail ?? 'no details. Check the roles of the client and the Flowzer URL.';
     throw new FlowzerError(`Flowzer (HTTP ${statusCode}): ${reason}`, statusCode);
   }
   return result;

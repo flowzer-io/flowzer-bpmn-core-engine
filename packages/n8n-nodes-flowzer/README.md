@@ -23,7 +23,7 @@ Beide Nodes müssen im selben Workflow stehen und denselben Zugang verwenden.
 | Der Workflow endet ohne den Flowzer-Node | Sofort eine Störung |
 | Der Workflow pausiert an einem Wait-Node (ab 65 Sekunden) oder wartet auf eine Freigabe | Sofort eine Störung. Warten und Freigaben gehören ins Flowzer-Modell. |
 | n8n stürzt ab | Flowzer vergibt den Auftrag nach höchstens fünf Minuten neu, ohne einen Versuch zu verbrauchen. |
-| Flowzer ist nicht erreichbar | n8n fragt alle 30 Sekunden weiter und schreibt eine Warnung ins Log. |
+| Flowzer ist nicht erreichbar | n8n fragt alle 30 Sekunden weiter und schreibt eine Warnung ins Log. Startet n8n während des Ausfalls neu, wiederholt es die Anmeldung in wachsenden Abständen. |
 
 Solange eine Ausführung läuft, verlängert der Trigger die Sperre. Lange Läufe sind deshalb möglich.
 
@@ -38,7 +38,7 @@ n8n meldet sich mit einem eigenen technischen Client an (OAuth2 Client Credentia
 1. Im Identity Provider einen vertraulichen Client mit Dienstkonto anlegen. Das Dienstkonto braucht die Zugangs- und die Worker-Rolle, sonst nichts. Das Token muss die API-Audience von Flowzer enthalten.
 2. In n8n Zugangsdaten vom Typ **Flowzer OAuth2 API** anlegen: Adresse von Flowzer, Token-Adresse des Identity Providers, Client-ID und Client-Secret. Entra braucht zusätzlich den Scope `<API-ID>/.default`.
 
-Ob der Zugang stimmt, zeigt sich beim Veröffentlichen: Lehnt Flowzer die Anmeldung ab, schlägt es mit der Meldung von Flowzer fehl.
+Ob der Zugang stimmt, zeigt sich beim Veröffentlichen: Bei 401 stimmt die Anmeldung nicht, bei 403 fehlt dem Dienstkonto eine Rolle.
 
 Die Worker-Rolle gilt für alle Auftragstypen. Wer Workflows mit diesem Zugang bearbeiten darf, kann also jeden Auftrag abholen.
 
