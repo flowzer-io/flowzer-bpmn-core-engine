@@ -175,7 +175,7 @@ public partial class InstanceEngine
     /// verschwinden auch dessen Message-, Signal- und Timer-Subscriptions aus dem Tokenstand,
     /// weil diese ausschliesslich an aktiven Tokens haengen.
     /// </summary>
-    private void WithdrawScope(Token scopeToken)
+    internal void WithdrawScope(Token scopeToken)
     {
         var pending = new Queue<Guid>([scopeToken.Id]);
         while (pending.TryDequeue(out var parentTokenId))

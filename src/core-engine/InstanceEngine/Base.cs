@@ -68,7 +68,7 @@ public partial class InstanceEngine: ICatchHandler
     /// ausschließlich über seine Kindtokens ab und wartet weder auf Personen noch auf Worker
     /// oder Nachrichten.
     /// </summary>
-    private static bool IsMultiInstanceBody(Token token) => token.CurrentFlowNode is Activity
+    public static bool IsMultiInstanceBody(Token token) => token.CurrentFlowNode is Activity
     {
         LoopCharacteristics: MultiInstanceLoopCharacteristics
     };

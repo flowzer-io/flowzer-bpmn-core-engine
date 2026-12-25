@@ -68,6 +68,50 @@ public class MultiInstanceTest
         instance.ProcessInstanceState.Should().Be(ProcessInstanceState.Completed);
     }
 
+    // Testzweck: Ein mehrfach ausgeführter Unterprozess mit Eingangszuordnung gibt jedem
+    // Durchlauf sein Element und die Variablen des Prozesses mit.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async System.Threading.Tasks.Task SubProcessInputMapping_ShouldSeeCurrentElement(bool sequential)
+    {
+        var instance = await Start("subProcess", SubProcessContent("""<bpmn:extensionElements><zeebe:ioMapping><zeebe:input source="=item" target="name" /><zeebe:input source="=liste" target="alle" /></zeebe:ioMapping></bpmn:extensionElements>"""),
+            "[\"a\",\"b\"]", sequential);
+
+        var names = new List<object?>();
+        while (instance.GetActiveUserTasks().FirstOrDefault() is { } task && names.Count < 10)
+        {
+            var run = instance.Tokens.Single(token => token.Id == task.ParentTokenId);
+            names.Add(run.Variables.GetValue("name"));
+            run.Variables.GetValue("alle").Should().NotBeNull();
+            instance.HandleTaskResult(task.Id, new ExpandoObject());
+        }
+
+        names.Should().BeEquivalentTo(["a", "b"]);
+        instance.ProcessInstanceState.Should().Be(ProcessInstanceState.Completed);
+    }
+
+    // Testzweck: Endet eine Mehrfachausführung vorzeitig über ihre Bedingung, bleiben in den
+    // übrigen Durchläufen eines Unterprozesses keine Aufgaben offen.
+    [Test]
+    public async System.Threading.Tasks.Task CompletionCondition_ShouldWithdrawOpenSubProcessRuns()
+    {
+        var instance = await Start("subProcess", SubProcessContent(""), "[\"a\",\"b\",\"c\"]", false,
+            completion: "<bpmn:completionCondition>=true</bpmn:completionCondition>");
+        instance.GetActiveUserTasks().Should().HaveCount(3);
+
+        instance.HandleTaskResult(instance.GetActiveUserTasks().First().Id, new ExpandoObject());
+
+        instance.GetActiveUserTasks().Should().BeEmpty();
+        instance.ProcessInstanceState.Should().Be(ProcessInstanceState.Completed);
+    }
+
+    private static string SubProcessContent(string extension) => extension + """
+        <bpmn:startEvent id="SS"><bpmn:outgoing>I1</bpmn:outgoing></bpmn:startEvent>
+        <bpmn:userTask id="Inner" name="Inner"><bpmn:incoming>I1</bpmn:incoming><bpmn:outgoing>I2</bpmn:outgoing></bpmn:userTask>
+        <bpmn:endEvent id="IE"><bpmn:incoming>I2</bpmn:incoming></bpmn:endEvent>
+        <bpmn:sequenceFlow id="I1" sourceRef="SS" targetRef="Inner" /><bpmn:sequenceFlow id="I2" sourceRef="Inner" targetRef="IE" />
+        """;
+
     // Testzweck: Eine Nachricht schließt genau einen Durchlauf eines Empfangs-Tasks ab,
     // nicht die ganze Mehrfachausführung.
     [Test]
@@ -120,7 +164,7 @@ public class MultiInstanceTest
 
     private static async Task<InstanceEngine> Start(
         string element, string content, string list, bool sequential, string attributes = "",
-        string boundary = "")
+        string boundary = "", string completion = "")
     {
         var xml = $"""
             <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" id="Defs" targetNamespace="http://bpmn.io/schema/bpmn">
@@ -128,7 +172,7 @@ public class MultiInstanceTest
               <bpmn:process id="P" isExecutable="true">
                 <bpmn:startEvent id="S"><bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="={list.Replace("\"", "&#34;")}" target="liste" /></zeebe:ioMapping></bpmn:extensionElements><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
                 <bpmn:{element} id="T" name="T" {attributes}>{content}<bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing>
-                  <bpmn:multiInstanceLoopCharacteristics isSequential="{(sequential ? "true" : "false")}"><bpmn:extensionElements><zeebe:loopCharacteristics inputCollection="=liste" inputElement="item" /></bpmn:extensionElements></bpmn:multiInstanceLoopCharacteristics>
+                  <bpmn:multiInstanceLoopCharacteristics isSequential="{(sequential ? "true" : "false")}"><bpmn:extensionElements><zeebe:loopCharacteristics inputCollection="=liste" inputElement="item" /></bpmn:extensionElements>{completion}</bpmn:multiInstanceLoopCharacteristics>
                 </bpmn:{element}>{boundary}
                 <bpmn:endEvent id="E"><bpmn:incoming>F2</bpmn:incoming></bpmn:endEvent>
                 <bpmn:sequenceFlow id="F1" sourceRef="S" targetRef="T" /><bpmn:sequenceFlow id="F2" sourceRef="T" targetRef="E" />

@@ -56,7 +56,7 @@ public class MultiInstanceHandler : DefaultFlowNodeHandler
                 if (!completionConditionResult) continue;
                 foreach (var activeChild in childTokens.Where(t => t.State == FlowNodeState.Active))
                 {
-                    activeChild.State = FlowNodeState.Withdrawn;
+                    processInstance.WithdrawScope(activeChild);
                 }
 
                 break;

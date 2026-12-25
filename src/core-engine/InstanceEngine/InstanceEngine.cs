@@ -175,10 +175,8 @@ public partial class InstanceEngine
 
         // Ein Durchlauf bringt sein Element und den Schleifenzähler als eigene Variablen mit.
         // Sie müssen für die Zuordnung sichtbar bleiben und verdecken gleichnamige des Scopes.
-        var loopVariables = Tokens.SingleOrDefault(t => t.Id == token.ParentTokenId) is { } parent
-                            && IsMultiInstanceBody(parent)
-            ? token.Variables
-            : null;
+        var body = Tokens.SingleOrDefault(t => t.Id == token.ParentTokenId && IsMultiInstanceBody(t));
+        var loopVariables = body == null ? null : token.Variables;
 
         token.Variables = new Variables();
 
@@ -186,9 +184,11 @@ public partial class InstanceEngine
         {
             // Ein expliziter Subprozess-Eingang liest vor seiner Scope-Erzeugung
             // aus dem Parent, niemals aus dem eben initialisierten leeren eigenen Scope.
-            var variablesToken = GetMappedSubProcessScope(token)
-                ?? GetCorrectVariablesToken(token, ioMapping.Source,
-                    includeCurrentToken: token.CurrentFlowNode is not SubProcess);
+            // Der Körper einer Mehrfachausführung hat keine eigenen Variablen; ein Durchlauf
+            // liest deshalb aus dem Scope, in dem die Mehrfachausführung steht.
+            var variablesToken = GetMappedSubProcessScope(body ?? token)
+                ?? GetCorrectVariablesToken(body ?? token, ioMapping.Source,
+                    includeCurrentToken: body == null && token.CurrentFlowNode is not SubProcess);
             if (variablesToken.Variables == null)
                 throw new FlowzerRuntimeException($"Variable {ioMapping.Source} not found in any parent token");
             
