@@ -256,11 +256,17 @@ public partial class InstanceEngine: ICatchHandler
         var dueTimerTokens = ActiveTokens
             .Where(token => token.CurrentFlowNode is FlowzerIntermediateTimerCatchEvent)
             .Where(token => GetTimerDueDate(token) <= time)
+            .OrderBy(GetTimerDueDate)
             .ToArray();
 
         foreach (var token in dueTimerTokens)
         {
+            // Sind an einem ereignisbasierten Gateway mehrere Timer fällig, gewinnt der früheste;
+            // er hat die übrigen bereits zurückgezogen.
+            if (token.State != FlowNodeState.Active) continue;
+
             token.State = FlowNodeState.Completing;
+            WithdrawEventGroupSiblings(token);
         }
 
         if (dueTimerTokens.Length > 0)
@@ -282,13 +288,16 @@ public partial class InstanceEngine: ICatchHandler
 
         foreach (var dueBoundaryTimer in dueBoundaryTimers)
         {
+            // Ein äußerer Timer kann den Schritt in diesem Durchgang schon beendet haben.
+            if (dueBoundaryTimer.Token.State != FlowNodeState.Active) continue;
+
             foreach (var boundaryTimerEvent in dueBoundaryTimer.DueBoundaryEvents)
             {
                 dueBoundaryTimer.Token.ActiveBoundaryEvents.Remove(boundaryTimerEvent);
 
                 if (boundaryTimerEvent.CancelActivity)
                 {
-                    dueBoundaryTimer.Token.State = FlowNodeState.Withdrawn;
+                    WithdrawScope(dueBoundaryTimer.Token);
                 }
 
                 Tokens.Add(new Token
