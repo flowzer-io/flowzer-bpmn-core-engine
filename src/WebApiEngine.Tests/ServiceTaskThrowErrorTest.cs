@@ -57,6 +57,19 @@ public class ServiceTaskThrowErrorTest
         openJobs.Should().NotContain(open => open.Id == job.Id);
     }
 
+    // Testzweck: Die Rolle steht an jedem Endpunkt einzeln. Ein neuer Endpunkt ohne Rolle waere
+    // fuer alle Angemeldeten offen und gaebe die Eingaben der Auftraege heraus.
+    [Test]
+    public void EveryJobEndpoint_ShouldNameItsRole()
+    {
+        var actions = typeof(JobController)
+            .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly);
+
+        actions.Should().NotBeEmpty().And.OnlyContain(action =>
+            action.GetCustomAttributes<AuthorizeAttribute>().Any(attribute =>
+                attribute.Policy == FlowzerPolicies.Worker || attribute.Policy == FlowzerPolicies.Operator));
+    }
+
     // Testzweck: Zwischen Besitzpruefung und Instanzsperre kann ein zweiter API-Prozess den
     // Auftrag neu vergeben haben. Die verspaetete Fehlermeldung darf den Vorgang dann nicht auf
     // den Fehlerpfad schicken, genauso wenig wie ein verspaeteter Abschluss.

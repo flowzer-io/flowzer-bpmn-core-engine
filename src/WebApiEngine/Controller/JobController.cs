@@ -148,7 +148,7 @@ public class JobController(
     /// Das ist eine Betriebshandlung und keine Worker-Rueckmeldung: Wer einen Auftrag mit
     /// verbrauchten Versuchen wieder in die Warteschlange stellt, entscheidet, dass die Arbeit
     /// erneut laufen soll — gegebenenfalls mit anderen Werten. Deshalb die Betriebsrolle statt
-    /// der Worker-Rolle der uebrigen Endpunkte unter <c>/job</c>.
+    /// der Worker-Rolle.
     /// </summary>
     [HttpPost("{jobId:guid}/retry")]
     // Eine Freigabe laesst einen Service-Task mit Seiteneffekt erneut laufen und darf dabei
