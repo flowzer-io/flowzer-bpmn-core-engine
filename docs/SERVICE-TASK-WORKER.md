@@ -65,6 +65,8 @@ Die Worker-Endpunkte unter `/job` verlangen die Rolle **Worker** (`Authenticatio
 
 Die Sperre gehört der angemeldeten Person zusammen mit ihrer Worker-Kennung, nicht der Kennung allein. Eine geratene Kennung genügt deshalb nicht, um fremde Aufträge zurückzumelden.
 
+Bearbeiten mehrere Prozesse oder Ausführungen Aufträge desselben Typs, braucht jeder Abruf eine **eigene** `workerId`, etwa eine frische UUID. Teilen sie sich eine Kennung, kann eine verspätete Rückmeldung einen Auftrag abschließen, den nach Ablauf der Frist bereits die nächste Ausführung übernommen hat. Der n8n-Baustein macht das von selbst.
+
 **Aufträge übernehmen**
 
 ```http
@@ -119,7 +121,7 @@ POST /job/{jobId}/retry
 { "retries": 2, "variables": { "iban": "DE02120300000000202051" } }
 ```
 
-Das ist der einzige Endpunkt unter `/job`, der die **Betriebsrolle** statt der Worker-Rolle verlangt: Ihn ruft nicht der Worker, sondern der Betrieb — meist aus dem Störungszentrum der Konsole.
+Dieser Endpunkt verlangt die **Betriebsrolle** statt der Worker-Rolle: Ihn ruft nicht der Worker, sondern der Betrieb — meist aus dem Störungszentrum der Konsole.
 
 Für Worker-Autoren zählt vor allem die Semantik der Eingaben: Die mitgegebenen `variables` werden in die vorhandenen Eingaben des Auftrags **hineingemischt**. Genannte Felder werden überschrieben, ungenannte bleiben stehen. Beim nächsten `POST /job/fetch` bekommt der Worker den Auftrag also mit den korrigierten Werten — er muss dafür nichts Besonderes tun, aber er darf sich auch nicht darauf verlassen, dass ein Auftrag mit derselben `jobId` dieselben Eingaben trägt wie beim letzten Mal. Wer Eingaben zwischenspeichert, muss sie bei jedem Abholen neu lesen.
 
@@ -163,7 +165,7 @@ POST /job/webhook
 { "type": "zahlung", "url": "https://zahlungsdienst.example/flowzer", "secret": "…" }
 ```
 
-Liegt ein Auftrag dieses Typs frei, ruft Flowzer die Adresse einmal je Auftrag auf — auch wieder, nachdem ein liegen gebliebener Auftrag erneut freigegeben wurde:
+Liegt ein Auftrag dieses Typs frei, ruft Flowzer die Adresse einmal je Auftrag auf — auch wieder, wenn er nach einem Fehlschlag, einer abgelaufenen Frist oder einer Freigabe von Hand erneut frei ist:
 
 ```json
 { "event": "service-task.available", "jobId": "…", "type": "zahlung",

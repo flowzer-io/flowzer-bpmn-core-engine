@@ -124,7 +124,7 @@ public sealed class ServiceTaskWebhookService(
             return $"Host '{host}' is not an allowed webhook target.";
         }
 
-        return DescribeInternalTarget(url);
+        return DescribeInternalTarget(url, out _);
     }
 
     /// <summary>
@@ -132,8 +132,13 @@ public sealed class ServiceTaskWebhookService(
     /// Metadatendienst der Cloud oder in das Containernetz zeigen; die Engine wuerde dann von
     /// innen Adressen aufrufen, die von aussen nicht erreichbar sind.
     /// </summary>
-    public static string? DescribeInternalTarget(Uri url)
+    /// <param name="unresolved">
+    /// Der Name liess sich gerade nicht aufloesen. Das ist eine Stoerung und kein Verbot; ein
+    /// spaeterer Versuch kann gelingen.
+    /// </param>
+    public static string? DescribeInternalTarget(Uri url, out bool unresolved)
     {
+        unresolved = false;
         IPAddress[] addresses;
         try
         {
@@ -143,11 +148,13 @@ public sealed class ServiceTaskWebhookService(
         }
         catch (SocketException)
         {
+            unresolved = true;
             return $"Host '{url.Host}' could not be resolved.";
         }
 
         if (addresses.Length == 0)
         {
+            unresolved = true;
             return $"Host '{url.Host}' could not be resolved.";
         }
 

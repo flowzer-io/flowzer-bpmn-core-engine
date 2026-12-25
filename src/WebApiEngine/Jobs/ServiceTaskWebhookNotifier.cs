@@ -29,9 +29,17 @@ public sealed class ServiceTaskWebhookNotifier(
     /// <summary>
     /// Bereits gemeldete Paare aus Anmeldung und Auftrag. Der Schluessel enthaelt die Anmeldung,
     /// nicht nur den Auftrag: Sonst bekaeme bei mehreren Workern desselben Typs nur der erste
-    /// eine Benachrichtigung.
+    /// eine Benachrichtigung. Gemerkt wird dazu der Vergabestand: Wird ein Auftrag zwischen zwei
+    /// Durchgaengen geholt und wieder frei, war er hier nie als vergeben zu sehen.
     /// </summary>
-    private readonly HashSet<(Guid WebhookId, Guid JobId)> _announced = [];
+    private readonly Dictionary<(Guid WebhookId, Guid JobId), AssignmentState> _announced = [];
+
+    /// <summary>Aendert sich bei jeder Vergabe, jedem Fehlschlag und jeder Freigabe von Hand.</summary>
+    private readonly record struct AssignmentState(int Retries, DateTime? RetryAt, DateTime? LockedUntil, int Releases)
+    {
+        public static AssignmentState Of(ServiceTaskJob job) =>
+            new(job.Retries, job.RetryAt, job.LockedUntil, job.RetryHistory.Count);
+    }
 
     public async Task NotifyPendingJobs(CancellationToken cancellationToken)
     {
@@ -54,7 +62,12 @@ public sealed class ServiceTaskWebhookNotifier(
         // eine erneute Vergabe desselben Auftrags nach einem Fehlschlag wieder gemeldet wird.
         var availableIds = jobs.Select(job => job.Id).ToHashSet();
         var webhookIds = webhooks.Select(webhook => webhook.Id).ToHashSet();
-        _announced.RemoveWhere(entry => !availableIds.Contains(entry.JobId) || !webhookIds.Contains(entry.WebhookId));
+        foreach (var key in _announced.Keys
+                     .Where(key => !availableIds.Contains(key.JobId) || !webhookIds.Contains(key.WebhookId))
+                     .ToArray())
+        {
+            _announced.Remove(key);
+        }
 
         foreach (var webhook in webhooks)
         {
@@ -65,7 +78,8 @@ public sealed class ServiceTaskWebhookNotifier(
 
             var matching = jobs.Where(job =>
                 string.Equals(job.Type, webhook.Type, StringComparison.Ordinal)
-                && !_announced.Contains((webhook.Id, job.Id))).ToList();
+                && !(_announced.TryGetValue((webhook.Id, job.Id), out var state)
+                     && state == AssignmentState.Of(job))).ToList();
 
             foreach (var job in matching)
             {
@@ -76,7 +90,7 @@ public sealed class ServiceTaskWebhookNotifier(
 
                 if (await Deliver(webhook, job, cancellationToken))
                 {
-                    _announced.Add((webhook.Id, job.Id));
+                    _announced[(webhook.Id, job.Id)] = AssignmentState.Of(job);
                     continue;
                 }
 

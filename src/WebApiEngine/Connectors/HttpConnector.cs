@@ -50,7 +50,14 @@ public sealed class HttpConnector(
             return Invalid($"Method '{methodName}' is not supported.");
         }
 
-        var targetProblem = DescribeDisallowedTarget(url, settings);
+        var targetProblem = DescribeDisallowedTarget(url, settings, out var unresolved);
+        if (unresolved)
+        {
+            // Ein Ausfall der Namensaufloesung ist so voruebergehend wie eine abgewiesene
+            // Verbindung und darf den Vorgang nicht als fachlicher Fehler beenden.
+            return new ConnectorOutcome.Failed(targetProblem!, settings.ResolvedRetryBackoff);
+        }
+
         if (targetProblem is not null)
         {
             return new ConnectorOutcome.BpmnError(
@@ -150,8 +157,9 @@ public sealed class HttpConnector(
     /// Prueft das Ziel gegen Schema, Freigabeliste und das eigene Netz. Die Antwort ist eine
     /// Begruendung oder <c>null</c> fuer "erlaubt".
     /// </summary>
-    private static string? DescribeDisallowedTarget(Uri url, HttpConnectorOptions settings)
+    private static string? DescribeDisallowedTarget(Uri url, HttpConnectorOptions settings, out bool unresolved)
     {
+        unresolved = false;
         if (url.Scheme != Uri.UriSchemeHttps && !(settings.AllowHttp && url.Scheme == Uri.UriSchemeHttp))
         {
             return "Url must use https.";
@@ -174,7 +182,7 @@ public sealed class HttpConnector(
             return $"Host '{host}' is not an allowed connector target.";
         }
 
-        return ServiceTaskWebhookService.DescribeInternalTarget(url);
+        return ServiceTaskWebhookService.DescribeInternalTarget(url, out unresolved);
     }
 
     private static HttpRequestMessage BuildRequest(

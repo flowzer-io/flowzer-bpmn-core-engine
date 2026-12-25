@@ -152,9 +152,7 @@ public class ServiceTaskThrowErrorTest
         var method = typeof(JobController).GetMethod(nameof(JobController.ThrowJobError))!;
 
         method.GetCustomAttribute<AllowAnonymousAttribute>().Should().BeNull();
-        method.GetCustomAttribute<AuthorizeAttribute>().Should().BeNull("der Endpunkt darf die Klassenregel nicht lockern");
-        typeof(JobController).GetCustomAttribute<AuthorizeAttribute>()!.Policy
-            .Should().Be(FlowzerPolicies.Worker);
+        method.GetCustomAttribute<AuthorizeAttribute>()!.Policy.Should().Be(FlowzerPolicies.Worker);
     }
 
     private sealed class ThrowErrorControllerContext
