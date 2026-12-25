@@ -546,6 +546,120 @@ public class InstanceMigrationTest
             .Which.Id.Should().Be("BoundaryTimer_ReviewNew");
     }
 
+    // Testzweck: Der Umzug verliert keine Angabe eines Tokens, auch keine später ergänzte. Ohne
+    // die Verbindung zum Aufrufer käme das Ergebnis eines aufgerufenen Vorgangs nie zurück.
+    [Test]
+    public async Task KeepsEveryTokenProperty()
+    {
+        var instance = await StartReviewInstance();
+        var master = instance.MasterToken;
+        var actor = new AuthenticatedActor(new AuthenticatedSubject("https://idp", "person"), Guid.NewGuid(), "console");
+        master.PreviousToken = instance.Tokens.Last();
+        master.LastSequenceFlow = instance.Process.FlowElements.OfType<SequenceFlow>().First();
+        master.OutputData ??= new ExpandoObject();
+        master.CompletedByUserId = Guid.NewGuid();
+        master.CompletedByActor = actor;
+        master.Initiator = new AuthenticatedSubject("https://idp", "person");
+        master.ExternalReference = "ticket-1";
+        master.Withdrawal = new ProcessWithdrawal(actor.Identity, actor.UserId, DateTimeOffset.UtcNow);
+        master.EventGroupId = Guid.NewGuid();
+        master.InclusiveForkId = Guid.NewGuid();
+        master.InclusiveForkSize = 2;
+        master.CalledInstanceId = Guid.NewGuid();
+        master.CallingInstanceId = Guid.NewGuid();
+        master.CallingTokenId = Guid.NewGuid();
+
+        var plan = InstanceMigration.Plan(instance.Tokens, await LoadProcess("MigrationReview_v2.bpmn"));
+        var migrated = InstanceMigration.Apply(plan, Helper.TestFlowzerConfig)
+            .Single(token => token.ParentTokenId == null);
+
+        using var scope = new AssertionScope();
+        foreach (var property in typeof(Token).GetProperties().Where(property => property.Name is not
+                     (nameof(Token.CurrentBaseElement) or nameof(Token.CurrentFlowNode)
+                     or nameof(Token.ActiveBoundaryEvents) or nameof(Token.ParentTokenId))))
+        {
+            property.GetValue(master).Should().NotBeNull($"der Test {property.Name} belegen muss");
+            property.GetValue(migrated).Should().Be(property.GetValue(master), property.Name);
+        }
+    }
+
+    // Testzweck: Wird die wartende Aufgabe in der Zielversion zur Mehrfachaufgabe, fehlten dem
+    // umgezogenen Token seine Durchläufe. Die Instanz bleibt deshalb unverändert.
+    [Test]
+    public async Task ReportsTargetThatBecameMultiInstance()
+    {
+        var instance = await StartReviewInstance();
+        var target = await LoadProcess("MigrationReview_v2.bpmn", xml => xml.Replace(
+            "</bpmn:userTask>", """<bpmn:multiInstanceLoopCharacteristics><bpmn:extensionElements><zeebe:loopCharacteristics inputCollection="=items" inputElement="item" /></bpmn:extensionElements></bpmn:multiInstanceLoopCharacteristics></bpmn:userTask>"""));
+
+        InstanceMigration.Plan(instance.Tokens, target).Problems.Should().ContainSingle()
+            .Which.Code.Should().Be(InstanceMigrationProblemCode.MultiInstanceNotSupported);
+    }
+
+    // Testzweck: Auch ein Send-Task und eine Geschäftsregelaufgabe vergeben Aufträge. Ein
+    // geänderter Auftragstyp verhindert den Umzug dort genauso wie am Service-Task.
+    [TestCase("SendTaskAsJob.bpmn")]
+    [TestCase("BusinessRuleTaskAsJob.bpmn")]
+    public async Task ReportsChangedWorkerTypeOfEveryWorkerTask(string file)
+    {
+        var instance = Helper.CreateProcessEngine(await LoadProcess(file)).StartProcess(new ExpandoObject());
+        var target = await LoadProcess(file, xml => System.Text.RegularExpressions.Regex.Replace(
+            xml, "(<zeebe:taskDefinition[^>]*type=\")[^\"]*", "$1anderer-worker"));
+
+        InstanceMigration.Plan(instance.Tokens, target).Problems.Should().ContainSingle()
+            .Which.Code.Should().Be(InstanceMigrationProblemCode.ServiceTaskTypeChanged);
+    }
+
+    // Testzweck: Ein Join erkennt seine Zweige an der Verbindung. Fehlt sie in der Zielversion,
+    // wartete die Instanz für immer; mit unveränderter Verbindung läuft sie nach dem Umzug weiter.
+    [Test]
+    public async Task ChecksTheFlowOfATokenWaitingAtAJoin()
+    {
+        var instance = Helper.CreateProcessEngine(await LoadInline(JoinProcess)).StartProcess(new ExpandoObject());
+        instance.HandleTaskResult(instance.GetActiveUserTasks().Single(token => token.CurrentBaseElement.Id == "A").Id, null);
+
+        InstanceMigration.Plan(instance.Tokens, await LoadInline(JoinProcess.Replace("FA2", "FA2New")))
+            .Problems.Should().ContainSingle()
+            .Which.Code.Should().Be(InstanceMigrationProblemCode.IncomingFlowMissing);
+
+        var plan = InstanceMigration.Plan(instance.Tokens, await LoadInline(JoinProcess));
+        plan.Problems.Should().BeEmpty();
+        var migrated = new InstanceEngine(InstanceMigration.Apply(plan, Helper.TestFlowzerConfig), Helper.TestFlowzerConfig);
+        migrated.HandleTaskResult(migrated.GetActiveUserTasks().Single().Id, null);
+        migrated.GetActiveUserTasks().Single().CurrentBaseElement.Id.Should().Be("C");
+
+        // An einem Join aufgegangene Tokens sind Historie und halten den nächsten Umzug nicht auf.
+        InstanceMigration.Plan(migrated.Tokens, await LoadInline(JoinProcess)).Problems.Should().BeEmpty();
+    }
+
+    private const string JoinProcess = """
+        <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Defs" targetNamespace="http://bpmn.io/schema/bpmn">
+          <bpmn:process id="P" isExecutable="true">
+            <bpmn:startEvent id="S"><bpmn:outgoing>F0</bpmn:outgoing></bpmn:startEvent>
+            <bpmn:parallelGateway id="Split"><bpmn:incoming>F0</bpmn:incoming><bpmn:outgoing>FA1</bpmn:outgoing><bpmn:outgoing>FB1</bpmn:outgoing></bpmn:parallelGateway>
+            <bpmn:userTask id="A" name="A"><bpmn:incoming>FA1</bpmn:incoming><bpmn:outgoing>FA2</bpmn:outgoing></bpmn:userTask>
+            <bpmn:userTask id="B" name="B"><bpmn:incoming>FB1</bpmn:incoming><bpmn:outgoing>FB2</bpmn:outgoing></bpmn:userTask>
+            <bpmn:parallelGateway id="Join"><bpmn:incoming>FA2</bpmn:incoming><bpmn:incoming>FB2</bpmn:incoming><bpmn:outgoing>F3</bpmn:outgoing></bpmn:parallelGateway>
+            <bpmn:userTask id="C" name="C"><bpmn:incoming>F3</bpmn:incoming></bpmn:userTask>
+            <bpmn:sequenceFlow id="F0" sourceRef="S" targetRef="Split" />
+            <bpmn:sequenceFlow id="FA1" sourceRef="Split" targetRef="A" />
+            <bpmn:sequenceFlow id="FB1" sourceRef="Split" targetRef="B" />
+            <bpmn:sequenceFlow id="FA2" sourceRef="A" targetRef="Join" />
+            <bpmn:sequenceFlow id="FB2" sourceRef="B" targetRef="Join" />
+            <bpmn:sequenceFlow id="F3" sourceRef="Join" targetRef="C" />
+          </bpmn:process>
+        </bpmn:definitions>
+        """;
+
+    private static async Task<Process> LoadInline(string xml)
+    {
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(xml));
+        return (await ModelParser.ParseModel(stream)).GetProcesses().First();
+    }
+
+    private static async Task<Process> LoadProcess(string fileName, Func<string, string> change) =>
+        await LoadInline(change(await File.ReadAllTextAsync("embeddings/" + fileName)));
+
     private static Token WithState(Token token, FlowNodeState state) =>
         new()
         {

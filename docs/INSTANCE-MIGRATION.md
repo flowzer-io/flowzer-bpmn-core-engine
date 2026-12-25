@@ -40,8 +40,12 @@ eine Instanz, wenn
 - sie nicht läuft oder ihr Prozess in der Zielversion eine andere Prozess-ID trägt,
 - ein wartender Knoten in der Zielversion fehlt und ihm kein Ziel zugeordnet wurde,
 - ein wartender Knoten in der Zielversion einen anderen Typ hat (auch nach einer Zuordnung),
-- ein wartendes Token in einem Teilprozess oder einer Multi-Instance-Aktivität steht,
-- ein wartender Service-Task in der Zielversion einen anderen Auftragstyp hat (ein bereits
+- ein wartendes Token in einem Teilprozess oder einer Multi-Instance-Aktivität steht oder sein
+  Knoten in der Zielversion eine Multi-Instance-Aktivität ist,
+- sie an einem zusammenführenden Gateway wartet und die Verbindung, über die sie dorthin kam,
+  in der Zielversion fehlt (Problemcode `IncomingFlowMissing`; der Join zählte sie nie mit),
+- ein wartender Schritt mit Worker-Auftrag (Service-, Send- oder Geschäftsregelaufgabe,
+  sendendes Nachrichtenereignis) in der Zielversion einen anderen Auftragstyp hat (ein bereits
   eingereihter Worker-Auftrag trüge sonst den falschen Typ),
 - an einem wartenden Knoten bereits ein Boundary-Event ausgelöst hat (die Migration schaltete
   es erneut scharf, ein nicht unterbrechender Timer liefe ein zweites Mal),
