@@ -299,7 +299,11 @@ public class MiwgConformanceTest
     /// </summary>
     private static string? ServeOneWaitingElement(InstanceEngine instance, DateTime clock)
     {
-        foreach (var token in instance.ActiveTokens.ToArray())
+        // Der Körper einer Mehrfachausführung ist keine Arbeit; bedient werden seine Durchläufe.
+        foreach (var token in instance.ActiveTokens.Where(token => token.CurrentFlowNode is not Activity
+                 {
+                     LoopCharacteristics: MultiInstanceLoopCharacteristics
+                 }).ToArray())
         {
             switch (token.CurrentFlowNode)
             {

@@ -395,7 +395,8 @@ public class InstanceController(
             // Dieselbe Menge, aus der Auftraege entstehen: seit Vertrag 6 auch Send-Tasks und
             // sendende Nachrichtenereignisse mit Auftragstyp.
             .Where(token => token.State == FlowNodeState.Active
-                && token.CurrentBaseElement is IFlowzerWorkerTask { Implementation.Length: > 0 })
+                && token.CurrentBaseElement is IFlowzerWorkerTask { Implementation.Length: > 0 }
+                && !InstanceEngine.IsMultiInstanceBody(token))
             .Select(token => token.ToDto())
             .ToArray();
 

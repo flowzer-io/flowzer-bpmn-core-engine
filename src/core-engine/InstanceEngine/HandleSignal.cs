@@ -82,7 +82,7 @@ public partial class InstanceEngine
             
             if (boundaryEvent.CancelActivity)
             {
-                token.State = FlowNodeState.Withdrawn;
+                WithdrawScope(token);
             }
             
             Tokens.Add(new Token
