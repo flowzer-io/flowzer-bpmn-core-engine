@@ -170,6 +170,16 @@ public partial class InstanceEngine
             return;
         }
 
+        // Eingänge gehören zum einzelnen Durchlauf: Erst dort gibt es das aktuelle Element.
+        if (IsMultiInstanceBody(token)) return;
+
+        // Ein Durchlauf bringt sein Element und den Schleifenzähler als eigene Variablen mit.
+        // Sie müssen für die Zuordnung sichtbar bleiben und verdecken gleichnamige des Scopes.
+        var loopVariables = Tokens.SingleOrDefault(t => t.Id == token.ParentTokenId) is { } parent
+                            && IsMultiInstanceBody(parent)
+            ? token.Variables
+            : null;
+
         token.Variables = new Variables();
 
         mapping.InputMappings?.ForEach(ioMapping =>
@@ -182,9 +192,22 @@ public partial class InstanceEngine
             if (variablesToken.Variables == null)
                 throw new FlowzerRuntimeException($"Variable {ioMapping.Source} not found in any parent token");
             
+            var sourceVariables = loopVariables == null
+                ? variablesToken.Variables
+                : Overlay(variablesToken.Variables, loopVariables);
+
             token.Variables.TryAdd(ioMapping.Target,
-                FlowzerConfig.ExpressionHandler.GetValue(variablesToken.Variables, ioMapping.Source));
+                FlowzerConfig.ExpressionHandler.GetValue(sourceVariables, ioMapping.Source));
         });
+    }
+
+    private static Variables Overlay(Variables scope, Variables local)
+    {
+        var merged = new Variables();
+        var values = (IDictionary<string, object?>)merged;
+        foreach (var (key, value) in (IDictionary<string, object?>)scope) values[key] = value;
+        foreach (var (key, value) in (IDictionary<string, object?>)local) values[key] = value;
+        return merged;
     }
 
     public Token GetCorrectVariablesToken(Token token, string name, bool includeCurrentToken = true)

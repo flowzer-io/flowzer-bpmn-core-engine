@@ -17,7 +17,8 @@ public class MultiInstanceHandler : DefaultFlowNodeHandler
         switch (multiInstanceType)
         {
             case MultiInstanceType.Parallel:
-                if (childTokens.Count == 0)
+                // Eine leere Liste erzeugt keine Durchläufe und schließt unten sofort ab.
+                if (childTokens.Count == 0 && multiInstanceTokens.Count > 0)
                 {
                     processInstance.Tokens.AddRange(multiInstanceTokens);
                     return;
@@ -131,7 +132,9 @@ public class MultiInstanceHandler : DefaultFlowNodeHandler
             else
             {
                 var expandoObj = new Variables();
-                expandoObj.TryAdd(flowzerLoopCharacteristics.InputElement, item.ToDynamic());
+                // Einfache Werte wie Texte und Zahlen sind selbst schon das Element.
+                expandoObj.TryAdd(flowzerLoopCharacteristics.InputElement,
+                    ExpandoHelper.IsComlexValue(item) ? item.ToDynamic() : item);
                 dataObj = expandoObj;
             }
 

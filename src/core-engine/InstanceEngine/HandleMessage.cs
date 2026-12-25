@@ -28,7 +28,7 @@ public partial class InstanceEngine
                         });
                         break;
 
-                    case ReceiveTask { MessageRef: not null } receiveTask:
+                    case ReceiveTask { MessageRef: not null } receiveTask when !IsMultiInstanceBody(token):
                         messageDefinitions.Add(new MessageDefinition()
                         {
                             Name = receiveTask.MessageRef.Name,
@@ -98,6 +98,7 @@ public partial class InstanceEngine
             messageCatchEvent.MessageDefinition.Name == message.Name &&
             messageCatchEvent.MessageDefinition.FlowzerCorrelationKey == message.CorrelationKey ||
             t.CurrentBaseElement is ReceiveTask receiveTask &&
+            !IsMultiInstanceBody(t) &&
             receiveTask.MessageRef!.Name == message.Name &&
             receiveTask.MessageRef.FlowzerCorrelationKey == message.CorrelationKey);
 
