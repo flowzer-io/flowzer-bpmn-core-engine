@@ -227,7 +227,11 @@ sagen Fehlerpfade weiterhin nicht zu.
 **Grenzen.** Ein Fehler innerhalb einer Multi-Instance-Aktivität unterbricht die ganze
 Aktivität und wird an deren Boundary aufgelöst — eine einzelne Ausprägung lässt sich nicht
 gesondert behandeln. Aufträge, Aufgaben und Nachrichten entstehen je Durchlauf, nie für die
-Aktivität als Ganzes; eine leere Liste schließt sie sofort ab. Eskalation und Error-Start-Events in Event-Subprozessen sind seit
+Aktivität als Ganzes; eine leere Liste schließt sie sofort ab. Die
+Abbruchbedingung gilt, sobald ein Durchlauf abgeschlossen ist. Sie sieht Element und Zähler der
+eigenen Ebene, das Ergebnis und die umgebenden Variablen. Auch ein Wert aus einem anderen Zweig oder
+von vorher kann die Aktivität deshalb beenden; verschachtelte Ausführungen trennt eine
+Eingangszuordnung am äußeren Unterprozess. Eskalation und Error-Start-Events in Event-Subprozessen sind seit
 Vertrag 9 umgesetzt; Kompensation bleibt offen. Der Gliederungseditor kennt
 Fehlerereignisse so wenig wie die übrigen Ereignisdefinitionen und meldet sie als Blocker,
 statt sie beim Speichern zu verlieren.

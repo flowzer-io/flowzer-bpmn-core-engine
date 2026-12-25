@@ -210,6 +210,21 @@ public partial class InstanceEngine
         return merged;
     }
 
+    /// <summary>
+    /// Alles, was die Abbruchbedingung nach einem Durchlauf sieht: die umgebenden Variablen, darüber
+    /// Element und Zähler, darüber die eigenen Werte. Element und Zähler kommen eigens dazu, weil eine
+    /// Eingangszuordnung sie aus den Variablen des Durchlaufs entfernt.
+    /// </summary>
+    internal Variables GetLoopVariables(Token run, Variables loopVariables)
+    {
+        var visible = Overlay(loopVariables, run.Variables ?? new Variables());
+        for (var scope = Parent(run); scope is not null; scope = Parent(scope))
+            if (scope.Variables is not null) visible = Overlay(scope.Variables, visible);
+        return visible;
+
+        Token? Parent(Token token) => Tokens.SingleOrDefault(t => t.Id == token.ParentTokenId);
+    }
+
     public Token GetCorrectVariablesToken(Token token, string name, bool includeCurrentToken = true)
     {
         var variablesToken = token;
