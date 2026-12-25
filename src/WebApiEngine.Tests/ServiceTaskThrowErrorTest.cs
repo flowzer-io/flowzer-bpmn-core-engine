@@ -57,6 +57,45 @@ public class ServiceTaskThrowErrorTest
         openJobs.Should().NotContain(open => open.Id == job.Id);
     }
 
+    // Testzweck: Die Rolle steht an jedem Endpunkt einzeln. Ein neuer Endpunkt ohne Rolle waere
+    // fuer alle Angemeldeten offen und gaebe die Eingaben der Auftraege heraus.
+    [Test]
+    public void EveryJobEndpoint_ShouldNameItsRole()
+    {
+        var actions = typeof(JobController)
+            .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly);
+
+        actions.Should().NotBeEmpty().And.OnlyContain(action =>
+            action.GetCustomAttributes<AuthorizeAttribute>().Any(attribute =>
+                attribute.Policy == FlowzerPolicies.Worker || attribute.Policy == FlowzerPolicies.Operator));
+    }
+
+    // Testzweck: Zwischen Besitzpruefung und Instanzsperre kann ein zweiter API-Prozess den
+    // Auftrag neu vergeben haben. Die verspaetete Fehlermeldung darf den Vorgang dann nicht auf
+    // den Fehlerpfad schicken, genauso wenig wie ein verspaeteter Abschluss.
+    [Test]
+    public async Task ThrowError_ShouldNotWin_WhenTheJobWasReassignedMeanwhile()
+    {
+        using var context = new ErrorWorkerContext();
+        await context.DeployProcess(BoundaryProcessXml);
+        var instance = await context.BusinessLogic.StartProcessInstance("Definitions_ThrowError");
+        var stale = (await context.JobService.FetchAndLock("bonitaet", UserId, "worker-a", 10, TimeSpan.FromMinutes(5))).Single();
+        using (var storage = context.Provider.GetTransactionalStorage())
+        {
+            var reassigned = (await storage.ServiceTaskStorage.GetJob(stale.Id))!;
+            reassigned.LockedBy = ServiceTaskJobService.BuildLockOwner(UserId, "worker-b");
+            await storage.ServiceTaskStorage.SaveJob(reassigned);
+            storage.CommitChanges();
+        }
+
+        var report = () => context.BusinessLogic.ThrowServiceTaskJobError(stale, "BONITAET", null, null);
+
+        await report.Should().ThrowAsync<ServiceTaskLeaseLostException>();
+        (await context.GetInstance(instance.InstanceId)).Tokens
+            .Single(token => token.CurrentFlowNode?.Id == "ServiceTask_1").State.Should().Be(FlowNodeState.Active);
+        (await context.JobService.GetAll()).Should().ContainSingle().Which.LockedBy.Should().EndWith("worker-b");
+    }
+
     // Testzweck: Ohne passendes Boundary scheitert die Instanz mit einer Begruendung, die den
     // unbehandelten Fehlercode benennt.
     [Test]
@@ -152,9 +191,7 @@ public class ServiceTaskThrowErrorTest
         var method = typeof(JobController).GetMethod(nameof(JobController.ThrowJobError))!;
 
         method.GetCustomAttribute<AllowAnonymousAttribute>().Should().BeNull();
-        method.GetCustomAttribute<AuthorizeAttribute>().Should().BeNull("der Endpunkt darf die Klassenregel nicht lockern");
-        typeof(JobController).GetCustomAttribute<AuthorizeAttribute>()!.Policy
-            .Should().Be(FlowzerPolicies.Worker);
+        method.GetCustomAttribute<AuthorizeAttribute>()!.Policy.Should().Be(FlowzerPolicies.Worker);
     }
 
     private sealed class ThrowErrorControllerContext

@@ -137,6 +137,11 @@ public partial class InstanceEngine
     /// </summary>
     private IEnumerable<BoundaryEvent> GetAttachedBoundaryEvents(Token activityToken)
     {
+        // Ein Durchlauf trägt dieselbe Kennung wie seine Mehrfachausführung; angeheftet sind die
+        // Ereignisse aber nur an ihr.
+        if (Tokens.SingleOrDefault(token => token.Id == activityToken.ParentTokenId) is { } parent
+            && IsMultiInstanceBody(parent)) return [];
+
         var nodeId = activityToken.CurrentBaseElement.Id;
         var container = GetScopeToken(activityToken)?.CurrentBaseElement as IFlowElementContainer;
         var fromModel = container?.FlowElements
@@ -170,7 +175,7 @@ public partial class InstanceEngine
     /// verschwinden auch dessen Message-, Signal- und Timer-Subscriptions aus dem Tokenstand,
     /// weil diese ausschliesslich an aktiven Tokens haengen.
     /// </summary>
-    private void WithdrawScope(Token scopeToken)
+    internal void WithdrawScope(Token scopeToken)
     {
         var pending = new Queue<Guid>([scopeToken.Id]);
         while (pending.TryDequeue(out var parentTokenId))

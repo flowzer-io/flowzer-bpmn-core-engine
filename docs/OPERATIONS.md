@@ -76,7 +76,7 @@ vorgesehen und kein Produktionspfad.
 | `RateLimiting__PermitLimit` / `RateLimiting__WindowSeconds` | Default 300 Anfragen je 60 Sekunden. Gezählt wird je angemeldeter Person; ohne Anmeldung je Adresse, die nur mit gesetztem `ForwardedHeaders` hinter einem Proxy stimmt |
 | `Limits__MaxUploadBytes` | Default 8 MiB, abgestimmt auf `client_max_body_size` des mitgelieferten Gateways; darüber antwortet die API 413 |
 | `Authentication__JwtBearer__Roles__Modeler` | Pflicht bei `JwtBearer`/`Bff`; Rolle für das Anlegen, Ändern und Veröffentlichen von Definitionen und Formularen. Leer nur mit `LegacyPermissiveRoles=true` zulässig (dann für alle Zugelassenen offen), sonst startet die API nicht |
-| `Authentication__JwtBearer__Roles__Worker` | Pflicht bei `JwtBearer`/`Bff`; Rolle für die Endpunkte unter `/job`, mit denen externe Worker Service-Tasks abholen. Leer nur mit `LegacyPermissiveRoles=true` zulässig (dann für alle Zugelassenen offen), sonst startet die API nicht |
+| `Authentication__JwtBearer__Roles__Worker` | Pflicht bei `JwtBearer`/`Bff`; Rolle für die Worker-Endpunkte unter `/job`, mit denen externe Worker Service-Tasks abholen. Leer nur mit `LegacyPermissiveRoles=true` zulässig (dann für alle Zugelassenen offen), sonst startet die API nicht |
 | `Authentication__JwtBearer__Roles__Operator` | Pflicht bei `JwtBearer`/`Bff`; Rolle für Diagnose, Instanzabbruch, Instanzmigration und die Sicht auf alle Aufgaben. Leer nur mit `LegacyPermissiveRoles=true` zulässig (dann für alle Zugelassenen offen), sonst startet die API nicht |
 | `Authentication__JwtBearer__Roles__AiConnectionUser` | Rolle zum Lesen/Verwenden sicherer KI-Verbindungsmetadaten; bei leerem Wert fuer diese neue Faehigkeit fail-closed |
 | `Authentication__JwtBearer__Roles__AiConnectionManager` | getrennte Rolle zur Administration von Ziel und Secret-Referenz; bei leerem Wert fail-closed |
@@ -732,7 +732,7 @@ POST /job/{jobId}/retry
 { "retries": 2, "variables": { "iban": "DE02120300000000202051" } }
 ```
 
-Der Endpunkt verlangt die **Betriebsrolle**, nicht die Worker-Rolle der übrigen Endpunkte unter `/job`: Wer einen Auftrag mit verbrauchten Versuchen wieder in die Warteschlange stellt, entscheidet, dass ein Schritt mit Seiteneffekt ein weiteres Mal läuft — gegebenenfalls mit anderen Werten.
+Der Endpunkt verlangt die **Betriebsrolle**, nicht die Worker-Rolle: Wer einen Auftrag mit verbrauchten Versuchen wieder in die Warteschlange stellt, entscheidet, dass ein Schritt mit Seiteneffekt ein weiteres Mal läuft — gegebenenfalls mit anderen Werten.
 
 - **Vorbedingung:** Der Auftrag liegt tatsächlich (`retries == 0`) und niemand hält eine gültige Sperre darauf. Sonst **409** mit Problem Details; ein unbekannter oder verwaister Auftrag (sein Token wartet nicht mehr) antwortet mit **404**, `retries` außerhalb von 1 bis 100 mit **400**.
 - **Wirkung:** `retries` wird gesetzt, `retryAt`, `lockedBy` und `lockedUntil` werden geleert. `lastErrorMessage` **bleibt** stehen — sie ist der einzige Hinweis darauf, warum jemand eingegriffen hat.

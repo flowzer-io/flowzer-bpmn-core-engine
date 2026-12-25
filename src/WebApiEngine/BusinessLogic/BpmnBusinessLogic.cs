@@ -695,19 +695,7 @@ public partial class BpmnBusinessLogic(
 
             await storageSystem.InstanceStorage.LockForMutation(job.ProcessInstanceId);
 
-            // Die Besitzpruefung des Aufrufers liegt vor der Instanzsperre; die Engine-Sperre
-            // gilt nur im eigenen Prozess. Der Auftrag wird deshalb unter der Instanzsperre
-            // erneut gelesen: Hat ihn ein zweiter API-Prozess inzwischen abgeschlossen, neu
-            // vergeben oder als gescheitert zurueckgestellt, gewinnt dieser Aufruf nicht —
-            // sonst liefe der Service-Task-Seiteneffekt zweimal oder der Auftrag stuende nach
-            // dem Abschluss wieder in der Warteschlange.
-            var storedJob = await storageSystem.ServiceTaskStorage.GetJob(job.Id);
-            if (storedJob is null
-                || !string.Equals(storedJob.LockedBy, job.LockedBy, StringComparison.Ordinal)
-                || storedJob.LockedUntil != job.LockedUntil)
-            {
-                throw new ServiceTaskLeaseLostException(job.Id);
-            }
+            await RequireUnchangedLease(storageSystem, job);
 
             var processInstance = await storageSystem.InstanceStorage.GetProcessInstance(job.ProcessInstanceId);
             var instance = new InstanceEngine(processInstance.Tokens);
@@ -735,6 +723,24 @@ public partial class BpmnBusinessLogic(
     }
 
     /// <summary>
+    /// Die Besitzpruefung des Aufrufers liegt vor der Instanzsperre; die Engine-Sperre gilt nur
+    /// im eigenen Prozess. Der Auftrag wird deshalb unter der Instanzsperre erneut gelesen: Hat
+    /// ihn ein zweiter API-Prozess inzwischen abgeschlossen, neu vergeben oder als gescheitert
+    /// zurueckgestellt, gewinnt dieser Aufruf nicht — sonst liefe der Service-Task-Seiteneffekt
+    /// zweimal oder der Auftrag stuende nach dem Abschluss wieder in der Warteschlange.
+    /// </summary>
+    private static async Task RequireUnchangedLease(IStorageSystem storageSystem, ServiceTaskJob job)
+    {
+        var storedJob = await storageSystem.ServiceTaskStorage.GetJob(job.Id);
+        if (storedJob is null
+            || !string.Equals(storedJob.LockedBy, job.LockedBy, StringComparison.Ordinal)
+            || storedJob.LockedUntil != job.LockedUntil)
+        {
+            throw new ServiceTaskLeaseLostException(job.Id);
+        }
+    }
+
+    /// <summary>
     /// Nimmt einen fachlichen Fehler eines Workers entgegen und loest ihn auf BPMN-Ebene auf:
     /// Ein Error-Boundary am Service-Task oder an einem umschliessenden Subprozess faengt ihn,
     /// sonst endet die Instanz als gescheitert.
@@ -758,6 +764,8 @@ public partial class BpmnBusinessLogic(
             using var storageSystem = storageProvider.GetTransactionalStorage();
 
             await storageSystem.InstanceStorage.LockForMutation(job.ProcessInstanceId);
+            await RequireUnchangedLease(storageSystem, job);
+
             var processInstance = await storageSystem.InstanceStorage.GetProcessInstance(job.ProcessInstanceId);
             var instance = new InstanceEngine(processInstance.Tokens);
             instance.InstanceId = job.ProcessInstanceId;
@@ -1254,36 +1262,56 @@ public partial class BpmnBusinessLogic(
         await _engineMutationLock.WaitAsync();
         try
         {
-            using var storageSystem = storageProvider.GetTransactionalStorage();
-
-            var activeInstances = await storageSystem.InstanceStorage.GetAllActiveInstances();
-            foreach (var processInstance in activeInstances)
+            Guid[] activeInstanceIds;
+            using (var storageSystem = storageProvider.GetTransactionalStorage())
             {
-                if (!HasSingleMasterToken(processInstance))
-                {
-                    (logger ?? NullLogger<BpmnBusinessLogic>.Instance).LogWarning(
-                        "Skipping timer subscription restore for instance {InstanceId} because the stored token set has no single master token.",
-                        processInstance.InstanceId);
-                    continue;
-                }
-
-                var instance = new InstanceEngine(processInstance.Tokens);
-                instance.InstanceId = processInstance.InstanceId;
-                await SaveActiveTimers(
-                    storageSystem,
-                    instance,
-                    processInstance.metaDefinitionId,
-                    processInstance.DefinitionId,
-                    processInstance.ProcessId,
-                    processInstance.InstanceId);
+                activeInstanceIds = (await storageSystem.InstanceStorage.GetAllActiveInstances())
+                    .Select(instance => instance.InstanceId)
+                    .ToArray();
             }
 
-            storageSystem.CommitChanges();
+            // Je Instanz eine eigene Transaktion: So haelt der Hochlauf nie die Sperren aller
+            // Instanzen zugleich und blockiert die Arbeit eines zweiten API-Prozesses nicht.
+            foreach (var instanceId in activeInstanceIds)
+            {
+                await RestoreInstanceTimerSubscriptions(instanceId);
+            }
         }
         finally
         {
             _engineMutationLock.Release();
         }
+    }
+
+    private async Task RestoreInstanceTimerSubscriptions(Guid instanceId)
+    {
+        using var storageSystem = storageProvider.GetTransactionalStorage();
+        await storageSystem.InstanceStorage.LockForMutation(instanceId);
+
+        // Erst unter der Instanzsperre lesen: Ein anderer API-Prozess kann die Instanz seit der
+        // Uebersicht weitergefuehrt, beendet oder geloescht haben. Ihr alter Stand schriebe
+        // bereits erledigte Timer zurueck.
+        var processInstance = await ReadTrace(storageSystem, instanceId);
+        if (processInstance is null || processInstance.IsFinished) return;
+
+        if (!HasSingleMasterToken(processInstance))
+        {
+            (logger ?? NullLogger<BpmnBusinessLogic>.Instance).LogWarning(
+                "Skipping timer subscription restore for instance {InstanceId} because the stored token set has no single master token.",
+                processInstance.InstanceId);
+            return;
+        }
+
+        var instance = new InstanceEngine(processInstance.Tokens);
+        instance.InstanceId = processInstance.InstanceId;
+        await SaveActiveTimers(
+            storageSystem,
+            instance,
+            processInstance.metaDefinitionId,
+            processInstance.DefinitionId,
+            processInstance.ProcessId,
+            processInstance.InstanceId);
+        storageSystem.CommitChanges();
     }
 
     private async Task<int> HandleStartTimer(

@@ -124,7 +124,7 @@ Dieselben Regeln wie bei den [Worker-Webhooks](SERVICE-TASK-WORKER.md#benachrich
 
 | Ausgang | Rückmeldung |
 | --- | --- |
-| Zeitablauf, Netzfehler, Status ≥ 500 | `Fail` mit `Connectors__Http__RetryBackoffSeconds` (Default 30). Die Versuche des Auftrags entscheiden, wann er liegen bleibt |
+| Zeitablauf, Netzfehler, Hostname gerade nicht auflösbar, Status ≥ 500 | `Fail` mit `Connectors__Http__RetryBackoffSeconds` (Default 30). Die Versuche des Auftrags entscheiden, wann er liegen bleibt |
 | Status 4xx mit `errorOn4xx` | BPMN-Fehler `HTTP_<status>`, etwa `HTTP_404`, mit `errorMessage` = Statuszeile und `variables` `{ status, body }` |
 | Status 4xx ohne `errorOn4xx` | Regulärer Abschluss; der Prozess bewertet den Status selbst |
 | Host nicht freigegeben, intern, falsches Schema | BPMN-Fehler `HTTP_NOT_ALLOWED`, kein Wiederholungsversuch |
