@@ -123,7 +123,16 @@ public sealed class ServiceTaskJobService(
                 return problem.Value;
             }
 
-            await businessLogic.ThrowServiceTaskJobError(job!, errorCode, errorMessage, variables);
+            try
+            {
+                await businessLogic.ThrowServiceTaskJobError(job!, errorCode, errorMessage, variables);
+            }
+            catch (ServiceTaskLeaseLostException)
+            {
+                // Wie beim Abschluss: Ein zweiter API-Prozess war schneller.
+                using var storage = storageProvider.GetTransactionalStorage();
+                return await ClassifyMissingJob(storage, jobId);
+            }
 
             // Der Fehlercode ist eine Eingabe des Workers und bleibt deshalb aus dem Log heraus;
             // Auftrags- und Benutzerkennung genuegen zur Korrelation.

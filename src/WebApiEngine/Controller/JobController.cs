@@ -15,9 +15,10 @@ namespace WebApiEngine.Controller;
 /// benachrichtigt, sobald ein Auftrag vorliegt.
 /// </summary>
 [ApiController, Route("job")]
-// Auftraege tragen die Eingabewerte des Prozessschritts. Wer sie abholt, liest damit
-// Prozessdaten; das ist eine eigene Rolle und nicht jede angemeldete Person.
-[Authorize(Policy = FlowzerPolicies.Worker)]
+// Die Rolle steht an jedem Endpunkt, nicht an der Klasse: ASP.NET verlangt sonst beide
+// Richtlinien zugleich, und ein Konto nur mit Betriebsrolle kaeme an keinen Betriebsendpunkt.
+// Worker-Endpunkte geben Eingabewerte des Prozessschritts heraus; das ist eine eigene Rolle
+// und nicht jede angemeldete Person.
 public class JobController(
     ServiceTaskJobService jobService,
     ServiceTaskWebhookService webhookService,
@@ -25,6 +26,7 @@ public class JobController(
 {
     /// <summary>Übernimmt bis zu <c>MaxJobs</c> Aufträge des angegebenen Typs.</summary>
     [HttpPost("fetch")]
+    [Authorize(Policy = FlowzerPolicies.Worker)]
     public async Task<ActionResult<ApiStatusResult<ServiceTaskJobDto[]>>> FetchJobs([FromBody] FetchJobsRequestDto request)
     {
         if (string.IsNullOrWhiteSpace(request.Type) || string.IsNullOrWhiteSpace(request.WorkerId))
@@ -54,6 +56,7 @@ public class JobController(
     }
 
     [HttpPost("{jobId:guid}/complete")]
+    [Authorize(Policy = FlowzerPolicies.Worker)]
     public async Task<ActionResult<ApiStatusResult>> CompleteJob(Guid jobId, [FromBody] CompleteJobRequestDto request)
     {
         var userId = currentUserContextAccessor.GetCurrentUser().RequireResolvedUserId("completing service tasks");
@@ -65,6 +68,7 @@ public class JobController(
     /// BPMN-Ebene weiter: Ein Error-Boundary-Event faengt ihn, sonst scheitert die Instanz.
     /// </summary>
     [HttpPost("{jobId:guid}/throw-error")]
+    [Authorize(Policy = FlowzerPolicies.Worker)]
     [ProducesResponseType<ApiStatusResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<ActionResult<ApiStatusResult>> ThrowJobError(Guid jobId, [FromBody] ThrowJobErrorRequestDto request)
@@ -89,6 +93,7 @@ public class JobController(
 
     /// <summary>Verlaengert die noch gueltige Lease eines eigenen Auftrags.</summary>
     [HttpPost("{jobId:guid}/lease")]
+    [Authorize(Policy = FlowzerPolicies.Worker)]
     [ProducesResponseType<ApiStatusResult<RenewJobLeaseResultDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
@@ -119,6 +124,7 @@ public class JobController(
     }
 
     [HttpPost("{jobId:guid}/fail")]
+    [Authorize(Policy = FlowzerPolicies.Worker)]
     public async Task<ActionResult<ApiStatusResult>> FailJob(Guid jobId, [FromBody] FailJobRequestDto request)
     {
         if (request.RetryBackoffSeconds is < 0 or > 86400)
@@ -142,7 +148,7 @@ public class JobController(
     /// Das ist eine Betriebshandlung und keine Worker-Rueckmeldung: Wer einen Auftrag mit
     /// verbrauchten Versuchen wieder in die Warteschlange stellt, entscheidet, dass die Arbeit
     /// erneut laufen soll — gegebenenfalls mit anderen Werten. Deshalb die Betriebsrolle statt
-    /// der Worker-Rolle der uebrigen Endpunkte unter <c>/job</c>.
+    /// der Worker-Rolle.
     /// </summary>
     [HttpPost("{jobId:guid}/retry")]
     // Eine Freigabe laesst einen Service-Task mit Seiteneffekt erneut laufen und darf dabei
