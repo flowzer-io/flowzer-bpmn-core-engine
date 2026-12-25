@@ -70,14 +70,14 @@ API-Start mit unbekannter Proxy-Grenze; keine unterstellte alte Proxy-IP.
 
 ## Images und Datenhoheit
 
-API/Migrator und Console sind auf die Images des Production-Release
-**971b2b0c831947df92a65c2a9d4941cbf9b8393e** (Tag `sha-971b2b0c8319`, 23.12.2026) gebunden.
+API/Migrator und Console sind auf die Images des main-Stands
+**3b19ccccd2c271ba58578437567b9fd888d6f2d2** (Tag `sha-3b19ccccd2c2`, 25.12.2026) gebunden.
 Die Digests bezeichnen den Multiarch-Index mit linux/amd64 und linux/arm64:
 
 | Image | Index | linux/arm64 |
 |---|---|---|
-| API/Migrator | `sha256:3f576398466f7f9fa3eab4ab8e2aa469c87af58e77b6d4b22714a96eab25660d` | `sha256:e9b69a8a5957094c434f76f8b99c0c276862a775c63c8b7e3facb78d1f8977bb` |
-| Console | `sha256:eb88eecc4b125c37a2ef054ba90a958fd701fbf5e101d7a73953537f3b2da931` | `sha256:adb8664d180c19ac323058972909e321dec596cbfd20a21eeb81affbab207d94` |
+| API/Migrator | `sha256:a033b6f2a04577dbd3ea3162f95f5872f5cff92d46f068764beba1e7b0a7da43` | `sha256:d54683d6a2cedb2ea1421a9c82c9dd634f78bc5198cce0e759942a18dba7b05a` |
+| Console | `sha256:f44a777f781a5a24108bc5fe0fd0bef2dfbb8f530dd915322aea2ce04ff16879` | `sha256:82b7feac31dce7bcd6e8ce0fe42d00685a08e805453731f9aee793c8a6e9ffcc` |
 
 Dieser Stand bringt das Schema 022 mit. Ein Release aktualisiert die Demo nicht von selbst:
 Neue Digests kommen nur über eine Änderung dieser Dateien.
