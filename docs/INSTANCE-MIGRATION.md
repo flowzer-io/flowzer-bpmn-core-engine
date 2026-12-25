@@ -43,7 +43,9 @@ eine Instanz, wenn
 - ein wartendes Token in einem Teilprozess oder einer Multi-Instance-Aktivität steht oder sein
   Knoten in der Zielversion eine Multi-Instance-Aktivität ist,
 - sie an einem zusammenführenden Gateway wartet und die Verbindung, über die sie dorthin kam,
-  in der Zielversion fehlt (Problemcode `IncomingFlowMissing`; der Join zählte sie nie mit),
+  in der Zielversion fehlt (Problemcode `IncomingFlowMissing`; der Join zählte sie nie mit). Ob die noch laufenden
+  Zweige den Join in der Zielversion erreichen, prüft der Trockenlauf nicht: Bekommt der Join
+  einen zusätzlichen Eingang oder wird ein Zweig umgeleitet, wartet die Instanz weiter,
 - ein wartender Schritt mit Worker-Auftrag (Service-, Send- oder Geschäftsregelaufgabe,
   sendendes Nachrichtenereignis) in der Zielversion einen anderen Auftragstyp hat (ein bereits
   eingereihter Worker-Auftrag trüge sonst den falschen Typ),

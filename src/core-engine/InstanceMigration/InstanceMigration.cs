@@ -268,9 +268,8 @@ public static class InstanceMigration
         }
 
         // Ein Join erkennt seine Eingänge an der Kennung des Sequenzflusses, über den ein Token
-        // kam. Nur eine Verzweigung eines inklusiven Gateways zählt stattdessen ihre Zweige.
-        if (targetFlowNode is ParallelGateway or InclusiveGateway
-            && token.InclusiveForkId is null
+        // kam. Nur ein inklusiver Join zählt stattdessen die Zweige seiner Verzweigung.
+        if ((targetFlowNode is ParallelGateway || targetFlowNode is InclusiveGateway && token.InclusiveForkId is null)
             && !targetProcess.FlowElements.OfType<SequenceFlow>().Any(flow =>
                 flow.TargetRef.Id == targetFlowNode.Id && flow.Id == token.LastSequenceFlow?.Id))
         {
@@ -339,7 +338,7 @@ public static class InstanceMigration
             problems.Add(new InstanceMigrationProblem(
                 InstanceMigrationProblemCode.ServiceTaskTypeChanged,
                 flowNodeId,
-                $"Service task '{flowNodeId}' changes its implementation from "
+                $"Worker task '{flowNodeId}' changes its implementation from "
                 + $"'{sourceTask.Implementation}' to '{targetTask.Implementation}'."));
             isMigratable = false;
         }

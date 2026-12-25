@@ -622,6 +622,16 @@ public class InstanceMigrationTest
             .Problems.Should().ContainSingle()
             .Which.Code.Should().Be(InstanceMigrationProblemCode.IncomingFlowMissing);
 
+        // Ein paralleler Join innerhalb einer inklusiven Verzweigung zählt ebenso nach Verbindungen.
+        var waiting = instance.Tokens.Single(token =>
+            token.CurrentBaseElement.Id == "Join" && token.State == FlowNodeState.Active);
+        waiting.InclusiveForkId = Guid.NewGuid();
+        waiting.InclusiveForkSize = 2;
+        InstanceMigration.Plan(instance.Tokens, await LoadInline(JoinProcess.Replace("FA2", "FA2New")))
+            .Problems.Should().ContainSingle();
+        waiting.InclusiveForkId = null;
+        waiting.InclusiveForkSize = null;
+
         var plan = InstanceMigration.Plan(instance.Tokens, await LoadInline(JoinProcess));
         plan.Problems.Should().BeEmpty();
         var migrated = new InstanceEngine(InstanceMigration.Apply(plan, Helper.TestFlowzerConfig), Helper.TestFlowzerConfig);

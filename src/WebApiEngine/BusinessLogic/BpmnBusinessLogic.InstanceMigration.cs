@@ -561,7 +561,7 @@ public partial class BpmnBusinessLogic
         ProcessInstanceInfo instance)
     {
         var waitingServiceTokens = WaitingTokens(instance)
-            .Where(token => token.CurrentFlowNode is BPMN.Activities.ServiceTask)
+            .Where(token => token.CurrentFlowNode is IFlowzerWorkerTask { Implementation.Length: > 0 })
             .Select(token => token.Id)
             .ToHashSet();
         if (waitingServiceTokens.Count == 0) return [];
