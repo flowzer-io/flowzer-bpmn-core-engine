@@ -220,7 +220,7 @@ POST /job/{jobId}/fail
 
 Drei Unterschiede, die in der Migration wirklich auffallen:
 
-- **Die Rolle.** Alle `/job`-Endpunkte verlangen die Rolle `worker`. Ein Auftrag enthält
+- **Die Rolle.** Die Worker-Endpunkte unter `/job` verlangen die Rolle `worker`. Ein Auftrag enthält
   Prozessdaten; wer nur Aufgaben bearbeitet, soll sie nicht lesen können.
 - **Der Umfang der Daten.** Ohne `zeebe:ioMapping` bekommt der Worker **alle**
   Prozessvariablen. Für eine Anbindung an ein Fremdsystem ist die Deklaration der bessere

@@ -249,6 +249,22 @@ public class HttpConnectorTest
         Encoding.UTF8.GetByteCount(body).Should().Be(2048);
     }
 
+    // Testzweck: Faellt die Namensaufloesung aus, ist das Ziel nicht verboten, sondern gerade
+    // nicht erreichbar. Der Auftrag wird wiederholt, statt den Vorgang mit einem fachlichen
+    // Fehler zu beenden. `.invalid` ist reserviert und loest nirgends auf.
+    [Test]
+    public async Task Execute_ShouldRetry_WhenTheAllowedHostCannotBeResolved()
+    {
+        var handler = new RecordingConnectorHandler(_ => throw new InvalidOperationException("must not be called"));
+
+        var outcome = await Run(
+            handler,
+            ConnectorTestData.Inputs(("url", "https://ziel.invalid/hook")),
+            options => options.Http.AllowedHosts = ["ziel.invalid"]);
+
+        outcome.Should().BeOfType<ConnectorOutcome.Failed>();
+    }
+
     private static Task<ConnectorOutcome> Run(
         HttpMessageHandler handler,
         Variables inputs,

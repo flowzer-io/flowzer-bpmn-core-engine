@@ -1,4 +1,5 @@
 using BPMN.Common;
+using BPMN.Flowzer;
 using BPMN.Foundation;
 using core_engine.Extensions;
 
@@ -75,6 +76,7 @@ public static class InstanceMigration
                 token,
                 tokens,
                 masterToken,
+                targetProcess,
                 targetFlowNodesById,
                 flowNodeMapping,
                 problems,
@@ -147,6 +149,7 @@ public static class InstanceMigration
         Token token,
         IReadOnlyList<Token> tokens,
         Token masterToken,
+        Process targetProcess,
         IReadOnlyDictionary<string, FlowNode> targetFlowNodesById,
         IReadOnlyDictionary<string, string>? flowNodeMapping,
         List<InstanceMigrationProblem> problems,
@@ -245,10 +248,36 @@ public static class InstanceMigration
             return;
         }
 
-        if (token.CurrentBaseElement is ServiceTask sourceServiceTask
-            && targetFlowNode is ServiceTask targetServiceTask
-            && !CheckServiceTask(sourceServiceTask, targetServiceTask, flowNodeId, problems))
+        // Der wartende Token ist genau eine Arbeit. In einer Mehrfachausführung wäre er ihr
+        // Körper, dem die einzelnen Durchläufe fehlen, und die Instanz käme nie weiter.
+        if (targetFlowNode is Activity { LoopCharacteristics: MultiInstanceLoopCharacteristics })
         {
+            problems.Add(new InstanceMigrationProblem(
+                InstanceMigrationProblemCode.MultiInstanceNotSupported,
+                flowNodeId,
+                $"Flow node '{flowNodeId}' is a multi instance activity in the target process, "
+                + "which is not supported yet."));
+            return;
+        }
+
+        if (token.CurrentBaseElement is IFlowzerWorkerTask sourceWorkerTask
+            && targetFlowNode is IFlowzerWorkerTask targetWorkerTask
+            && !CheckWorkerTask(sourceWorkerTask, targetWorkerTask, flowNodeId, problems))
+        {
+            return;
+        }
+
+        // Ein Join erkennt seine Eingänge an der Kennung des Sequenzflusses, über den ein Token
+        // kam. Nur ein inklusiver Join zählt stattdessen die Zweige seiner Verzweigung.
+        if ((targetFlowNode is ParallelGateway || targetFlowNode is InclusiveGateway && token.InclusiveForkId is null)
+            && !targetProcess.FlowElements.OfType<SequenceFlow>().Any(flow =>
+                flow.TargetRef.Id == targetFlowNode.Id && flow.Id == token.LastSequenceFlow?.Id))
+        {
+            problems.Add(new InstanceMigrationProblem(
+                InstanceMigrationProblemCode.IncomingFlowMissing,
+                flowNodeId,
+                $"The instance waits at gateway '{flowNodeId}' for further branches, but the sequence flow "
+                + $"'{token.LastSequenceFlow?.Id}' it arrived on does not lead there in the target process."));
             return;
         }
 
@@ -283,17 +312,18 @@ public static class InstanceMigration
     }
 
     /// <summary>
-    /// Meldet die Hindernisse eines ServiceTasks und sagt, ob der Umzug für ihn noch offen ist.
+    /// Meldet die Hindernisse einer Aufgabe für einen Worker und sagt, ob der Umzug für sie noch
+    /// offen ist.
     /// </summary>
-    private static bool CheckServiceTask(
-        ServiceTask sourceServiceTask,
-        ServiceTask targetServiceTask,
+    private static bool CheckWorkerTask(
+        IFlowzerWorkerTask sourceTask,
+        IFlowzerWorkerTask targetTask,
         string flowNodeId,
         List<InstanceMigrationProblem> problems)
     {
         var isMigratable = true;
 
-        if (sourceServiceTask.FlowzerAiTask != null || targetServiceTask.FlowzerAiTask != null)
+        if (sourceTask is ServiceTask { FlowzerAiTask: not null } || targetTask is ServiceTask { FlowzerAiTask: not null })
         {
             problems.Add(new InstanceMigrationProblem(
                 InstanceMigrationProblemCode.AiTaskNotSupported,
@@ -303,13 +333,13 @@ public static class InstanceMigration
         }
 
         // Ein bereits eingereihter Auftrag trägt den alten Typ; nach dem Umzug holte ihn der falsche Worker ab.
-        if (sourceServiceTask.Implementation != targetServiceTask.Implementation)
+        if (sourceTask.Implementation != targetTask.Implementation)
         {
             problems.Add(new InstanceMigrationProblem(
                 InstanceMigrationProblemCode.ServiceTaskTypeChanged,
                 flowNodeId,
-                $"Service task '{flowNodeId}' changes its implementation from "
-                + $"'{sourceServiceTask.Implementation}' to '{targetServiceTask.Implementation}'."));
+                $"Worker task '{flowNodeId}' changes its implementation from "
+                + $"'{sourceTask.Implementation}' to '{targetTask.Implementation}'."));
             isMigratable = false;
         }
 
@@ -363,8 +393,16 @@ public static class InstanceMigration
             Variables = sourceToken.Variables,
             OutputData = sourceToken.OutputData,
             CompletedByUserId = sourceToken.CompletedByUserId,
+            CompletedByActor = sourceToken.CompletedByActor,
             Initiator = sourceToken.Initiator,
-            ExternalReference = sourceToken.ExternalReference
+            ExternalReference = sourceToken.ExternalReference,
+            Withdrawal = sourceToken.Withdrawal,
+            EventGroupId = sourceToken.EventGroupId,
+            InclusiveForkId = sourceToken.InclusiveForkId,
+            InclusiveForkSize = sourceToken.InclusiveForkSize,
+            CalledInstanceId = sourceToken.CalledInstanceId,
+            CallingInstanceId = sourceToken.CallingInstanceId,
+            CallingTokenId = sourceToken.CallingTokenId
         };
 
         // Der State-Setter schreibt LastStateChangeTime auf "jetzt"; der echte Zeitstempel muss

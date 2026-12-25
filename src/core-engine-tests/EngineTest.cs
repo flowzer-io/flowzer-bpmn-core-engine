@@ -288,7 +288,7 @@ public class EngineTest
         var instanceEngine = await Helper.StartFirstProcessOfFile("ParallelFlowTest.bpmn");
         var activeTokens = instanceEngine.GetActiveServiceTasks().Where(x => x.CurrentFlowNode?.Name == "Test")
             .ToArray();
-        activeTokens.Should().HaveCount(4); // 3 Mitarbeiter + MultiInstance Token
+        activeTokens.Should().HaveCount(3); // ein Auftrag je Mitarbeiter, keiner für den Körper
         using(new AssertionScope())
         {
             var vornamen = activeTokens
@@ -409,7 +409,7 @@ public class EngineTest
         var instanceEngine = await Helper.StartFirstProcessOfFile("ParallelFlowWithCompletingConditionTest.bpmn");
         var activeUserTokens = instanceEngine.GetActiveUserTasks().ToArray();
 
-        var multiInstanceToken = activeUserTokens.SingleOrDefault(x => x.CurrentFlowNode is Activity
+        var multiInstanceToken = instanceEngine.Tokens.SingleOrDefault(x => x.CurrentFlowNode is Activity
         {
             LoopCharacteristics: MultiInstanceLoopCharacteristics
         });
@@ -419,7 +419,7 @@ public class EngineTest
         
         using (new AssertionScope())
         {
-            activeUserTokens.Should().HaveCount(4);
+            activeUserTokens.Should().HaveCount(3);
             multiInstanceToken.Should().NotBeNull();
             lukasTask.Should().NotBeNull();
             christianTask.Should().NotBeNull();
@@ -431,7 +431,7 @@ public class EngineTest
         instanceEngine.HandleTaskResult(lukasTask!.Id, new {HatZeit = false}.ToExpando());
         using (new AssertionScope())
         {
-            instanceEngine.GetActiveUserTasks().Should().HaveCount(3);
+            instanceEngine.GetActiveUserTasks().Should().HaveCount(2);
             instanceEngine.ProcessInstanceState.Should().Be(ProcessInstanceState.Waiting);
             var zeitInfo = multiInstanceToken!.Variables.GetValue("MitarbeiterZeitInfo");
             zeitInfo.Should().BeNull();

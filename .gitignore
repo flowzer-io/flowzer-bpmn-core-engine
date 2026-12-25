@@ -212,6 +212,11 @@ backups/
 !packages/flowzer-sdk/**
 packages/flowzer-sdk/node_modules/
 packages/flowzer-sdk/dist/
+!packages/n8n-nodes-flowzer/
+!packages/n8n-nodes-flowzer/**
+packages/n8n-nodes-flowzer/node_modules/
+packages/n8n-nodes-flowzer/dist/
+packages/n8n-nodes-flowzer/*.tgz
 !packages/flowzer-react/
 !packages/flowzer-react/**
 packages/flowzer-react/node_modules/
@@ -431,6 +436,7 @@ package-lock.json
 !tests/installation-auth/package-lock.json
 !packages/flowzer-sdk/package-lock.json
 !packages/flowzer-react/package-lock.json
+!packages/n8n-nodes-flowzer/package-lock.json
 !examples/react-host-embedding/package-lock.json
 
 # Laufzeitkonfiguration des Compose-Stacks (Vorlage: .env.example)

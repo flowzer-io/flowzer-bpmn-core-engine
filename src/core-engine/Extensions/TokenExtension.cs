@@ -9,6 +9,8 @@ public static class TokenExtension
             not FlowNodeState.Terminated and 
             not FlowNodeState.Compensated and 
             not FlowNodeState.Withdrawn and 
-            not FlowNodeState.Failed;
+            not FlowNodeState.Failed and
+            // An einem Join aufgegangen: Der Token ist verbraucht und wartet auf nichts mehr.
+            not FlowNodeState.Merged;
     }
 }

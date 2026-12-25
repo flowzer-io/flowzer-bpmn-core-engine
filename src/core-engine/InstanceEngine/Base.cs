@@ -62,8 +62,20 @@ public partial class InstanceEngine: ICatchHandler
         _ => throw new FlowzerRuntimeException("ProcessInstanceState nicht ermittelbar")
     };
     
+    /// <summary>
+    /// Ob dieses Token eine Mehrfachausführung nur zusammenhält. Ihr Körper trägt dasselbe
+    /// BPMN-Element wie die einzelnen Durchläufe, ist aber selbst keine Arbeit: Er schließt
+    /// ausschließlich über seine Kindtokens ab und wartet weder auf Personen noch auf Worker
+    /// oder Nachrichten.
+    /// </summary>
+    public static bool IsMultiInstanceBody(Token token) => token.CurrentFlowNode is Activity
+    {
+        LoopCharacteristics: MultiInstanceLoopCharacteristics
+    };
+
     public IEnumerable<Token> GetActiveUserTasks() => Tokens
-        .Where(token => token is { CurrentFlowNode: UserTask, State: FlowNodeState.Active });
+        .Where(token => token is { CurrentFlowNode: UserTask, State: FlowNodeState.Active }
+            && !IsMultiInstanceBody(token));
 
     private Token GetToken(Guid tokenId)
     {
@@ -124,7 +136,8 @@ public partial class InstanceEngine: ICatchHandler
     /// </summary>
     public IEnumerable<Token> GetActiveServiceTasks() => Tokens
         .Where(token => token.State == FlowNodeState.Active
-            && token.CurrentFlowNode is IFlowzerWorkerTask { Implementation.Length: > 0 });
+            && token.CurrentFlowNode is IFlowzerWorkerTask { Implementation.Length: > 0 }
+            && !IsMultiInstanceBody(token));
 
     public IEnumerable<Token> GetActiveTasks() => Tokens
         .Where(token => token.State == FlowNodeState.Active);
@@ -140,6 +153,12 @@ public partial class InstanceEngine: ICatchHandler
         if (token.State != FlowNodeState.Active)
         {
             throw new FlowzerRuntimeException("Token ist nicht aktiv");
+        }
+
+        if (IsMultiInstanceBody(token))
+        {
+            throw new FlowzerRuntimeException(
+                "Eine Mehrfachausführung schließt nur über ihre einzelnen Durchläufe ab");
         }
 
         // Eingaben können aus einem Formular oder einem Worker stammen. Weder dürfen sie
@@ -172,7 +191,8 @@ public partial class InstanceEngine: ICatchHandler
         var tokenId = Tokens.Single(token =>
             token.CurrentBaseElement.GetType() == typeof(ServiceTask) &&
             ((ServiceTask)token.CurrentBaseElement).Implementation == taskType &&
-            token.State == FlowNodeState.Active).Id;
+            token.State == FlowNodeState.Active &&
+            !IsMultiInstanceBody(token)).Id;
         HandleTaskResult(tokenId, result);
     }
 
@@ -236,11 +256,17 @@ public partial class InstanceEngine: ICatchHandler
         var dueTimerTokens = ActiveTokens
             .Where(token => token.CurrentFlowNode is FlowzerIntermediateTimerCatchEvent)
             .Where(token => GetTimerDueDate(token) <= time)
+            .OrderBy(GetTimerDueDate)
             .ToArray();
 
         foreach (var token in dueTimerTokens)
         {
+            // Sind an einem ereignisbasierten Gateway mehrere Timer fällig, gewinnt der früheste;
+            // er hat die übrigen bereits zurückgezogen.
+            if (token.State != FlowNodeState.Active) continue;
+
             token.State = FlowNodeState.Completing;
+            WithdrawEventGroupSiblings(token);
         }
 
         if (dueTimerTokens.Length > 0)
@@ -262,13 +288,16 @@ public partial class InstanceEngine: ICatchHandler
 
         foreach (var dueBoundaryTimer in dueBoundaryTimers)
         {
+            // Ein äußerer Timer kann den Schritt in diesem Durchgang schon beendet haben.
+            if (dueBoundaryTimer.Token.State != FlowNodeState.Active) continue;
+
             foreach (var boundaryTimerEvent in dueBoundaryTimer.DueBoundaryEvents)
             {
                 dueBoundaryTimer.Token.ActiveBoundaryEvents.Remove(boundaryTimerEvent);
 
                 if (boundaryTimerEvent.CancelActivity)
                 {
-                    dueBoundaryTimer.Token.State = FlowNodeState.Withdrawn;
+                    WithdrawScope(dueBoundaryTimer.Token);
                 }
 
                 Tokens.Add(new Token

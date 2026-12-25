@@ -79,7 +79,7 @@ public class ServiceTaskWebhookTest
     [TestCase("https://93.184.216.34/hook", true)]
     public void ValidateTarget_ShouldRefuseInternalAddresses(string url, bool expectedAllowed)
     {
-        var problem = ServiceTaskWebhookService.DescribeInternalTarget(new Uri(url));
+        var problem = ServiceTaskWebhookService.DescribeInternalTarget(new Uri(url), out _);
 
         (problem is null).Should().Be(expectedAllowed);
     }

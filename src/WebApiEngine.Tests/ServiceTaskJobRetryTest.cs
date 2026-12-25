@@ -190,6 +190,34 @@ public class ServiceTaskJobRetryTest
         deliveries.Payloads.Should().ContainSingle().Which.Should().Contain(job.Id.ToString());
     }
 
+    // Testzweck: Scheitert ein Auftrag zwischen zwei Durchgaengen und ist sofort wieder frei,
+    // hat der Meldedienst ihn nie als vergeben gesehen. Der Worker muss trotzdem erneut
+    // erfahren, dass Arbeit wartet; ohne Aenderung am Auftrag bleibt es bei einer Meldung.
+    [Test]
+    public async Task Notifier_ShouldAnnounceAJobAgain_WhenItFailedBetweenTwoRounds()
+    {
+        using var context = new RetryWorkerContext();
+        var job = await context.StartInstanceAndStallTheJob();
+        await context.Controller.RetryJob(job.Id, new RetryJobRequestDto { Retries = 3 });
+        var webhookOptions = new FlowzerWebhookOptions { AllowedHosts = ["93.184.216.34"] };
+        var webhookService = new ServiceTaskWebhookService(context.Provider, webhookOptions, context.Time);
+        await webhookService.Register("zahlung", "https://93.184.216.34/hook", null, null, OperatorUser);
+        var deliveries = new RecordingHttpClientFactory();
+        var notifier = new ServiceTaskWebhookNotifier(
+            context.Provider, webhookService, deliveries, webhookOptions, context.Time,
+            NullLogger<ServiceTaskWebhookNotifier>.Instance);
+
+        await notifier.NotifyPendingJobs(CancellationToken.None);
+        await notifier.NotifyPendingJobs(CancellationToken.None);
+        deliveries.Payloads.Should().ContainSingle();
+
+        await context.FetchAndFailImmediately(job.Id);
+        await notifier.NotifyPendingJobs(CancellationToken.None);
+        await notifier.NotifyPendingJobs(CancellationToken.None);
+
+        deliveries.Payloads.Should().HaveCount(2);
+    }
+
     /// <summary>Nimmt die Benachrichtigungen entgegen, statt sie tatsaechlich zu verschicken.</summary>
     private sealed class RecordingHttpClientFactory : IHttpClientFactory
     {
@@ -215,7 +243,7 @@ public class ServiceTaskJobRetryTest
 
     // Testzweck: Die Freigabe ist eine Betriebsentscheidung und keine Worker-Rueckmeldung. Sie
     // laesst einen Service-Task mit Seiteneffekt erneut laufen und darf dabei Prozessdaten
-    // aendern; deshalb ueberschreibt der Endpunkt die Worker-Klassenregel mit der Betriebsrolle.
+    // aendern. Eine Regel an der Klasse kaeme zusaetzlich hinzu und sperrte den Betrieb aus.
     [Test]
     public void Retry_ShouldRequireTheOperatorRole()
     {
@@ -223,8 +251,7 @@ public class ServiceTaskJobRetryTest
 
         method.GetCustomAttribute<AllowAnonymousAttribute>().Should().BeNull();
         method.GetCustomAttribute<AuthorizeAttribute>()!.Policy.Should().Be(FlowzerPolicies.Operator);
-        typeof(JobController).GetCustomAttribute<AuthorizeAttribute>()!.Policy
-            .Should().Be(FlowzerPolicies.Worker);
+        typeof(JobController).GetCustomAttribute<AuthorizeAttribute>().Should().BeNull();
     }
 
     private sealed class RetryWorkerContext : IDisposable
@@ -292,6 +319,14 @@ public class ServiceTaskJobRetryTest
             var failed = await JobService.Fail(job.Id, OperatorUser, "worker-a", "IBAN ungueltig", 0, TimeSpan.Zero);
             failed.Should().Be(JobOperationResult.Ok);
             return job;
+        }
+
+        /// <summary>Holt den Auftrag und meldet ihn ohne Wartezeit als gescheitert zurueck.</summary>
+        public async Task FetchAndFailImmediately(Guid jobId)
+        {
+            await JobService.FetchAndLock("zahlung", OperatorUser, "worker-a", 10, TimeSpan.FromMinutes(5));
+            (await JobService.Fail(jobId, OperatorUser, "worker-a", "Netz weg", null, TimeSpan.Zero))
+                .Should().Be(JobOperationResult.Ok);
         }
 
         private static Variables BuildStartVariables()
