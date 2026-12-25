@@ -5,6 +5,8 @@ type Context = IExecuteFunctions | ITriggerFunctions;
 /** Ein Auftrag, wie `POST /job/fetch` ihn liefert. Der Workflow bekommt ihn unverändert. */
 export interface FlowzerJob extends IDataObject {
   id: string;
+  /** Worker-Kennung dieser Vergabe; Flowzer nimmt Rückmeldungen nur mit ihr an. */
+  lockedBy: string;
 }
 
 /** Antwort von Flowzer mit einem Fehlerstatus. */
@@ -14,17 +16,13 @@ export class FlowzerError extends Error {
   }
 }
 
-/**
- * Sendet eine Worker-Anfrage. Flowzer vergibt einen Auftrag an Anmeldung und Worker-Kennung
- * zusammen. Trigger und Flowzer-Node desselben Workflows bilden hier dieselbe Kennung, deshalb
- * muss niemand sie durch den Workflow reichen.
- */
+/** Sendet eine Worker-Anfrage an `/job/<path>`. */
 export async function postJob(context: Context, path: string, body: IDataObject): Promise<IDataObject> {
   const { baseUrl } = await context.getCredentials('flowzerOAuth2Api');
   const request = context.helpers.httpRequestWithAuthentication.call(context, 'flowzerOAuth2Api', {
     method: 'POST',
     url: `${String(baseUrl).trim().replace(/\/+$/, '')}/job/${path}`,
-    body: { workerId: `n8n:${context.getWorkflow().id}`, ...body },
+    body,
     json: true,
     timeout: 30_000,
     disableFollowRedirect: true,

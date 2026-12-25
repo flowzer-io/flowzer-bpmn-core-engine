@@ -1,6 +1,6 @@
 # Flowzer für n8n
 
-Community Node für selbst gehostetes n8n 2. Ein n8n-Workflow abonniert einen Auftragstyp aus Flowzer und startet, sobald ein Service-Task dieses Typs wartet. Das Ergebnis geht an den Prozess zurück.
+Community Node für selbst gehostetes n8n ab 2.48, geprüft mit 2.48.8 und 2.50.20 und der klassischen Ausführungs-Engine (nicht „Engine v2“). Ein n8n-Workflow abonniert einen Auftragstyp aus Flowzer und startet, sobald ein Service-Task dieses Typs wartet. Das Ergebnis geht an den Prozess zurück.
 
 Das Paket ist ein externer Worker nach dem [Worker-Vertrag](../../docs/SERVICE-TASK-WORKER.md). n8n fragt alle fünf Sekunden bei Flowzer nach; Flowzer muss n8n nicht erreichen können.
 
@@ -8,21 +8,21 @@ Das Paket ist ein externer Worker nach dem [Worker-Vertrag](../../docs/SERVICE-T
 
 1. In Flowzer am Service-Task einen Auftragstyp eintragen, zum Beispiel `ticket-beantworten`. Welche Werte n8n bekommt, legen die [Eingaben im Modell](../../docs/SERVICE-TASK-WORKER.md#was-im-auftrag-steht) fest. Ohne Eingaben sind es alle Prozessvariablen.
 2. In n8n mit **Flowzer Trigger** beginnen und denselben Typ als **Job Type** eintragen. Die Eingaben stehen unter `{{ $json.variables }}`.
-3. Am Ende den Node **Flowzer** anhängen:
+3. Am Ende den Node **Flowzer** anhängen. Er erwartet genau ein Element; mehrere vorher mit **Aggregate** zusammenfassen.
    - **Complete Job** führt den Prozess fort. Alle Felder des eingehenden Elements werden Prozessvariablen. Unter **Variables** lässt sich das einschränken.
    - **Throw BPMN Error** nimmt den Fehlerweg im Modell, zum Beispiel für „Kunde nicht gefunden".
 4. Den Workflow veröffentlichen.
 
-Beide Nodes müssen im selben Workflow stehen und denselben Zugang verwenden.
+Beide Nodes müssen denselben Zugang verwenden. Der Flowzer-Node findet den Auftrag über den Namen des Triggers im Feld **Job**.
 
 ## Was bei Fehlern passiert
 
 | Ereignis in n8n | Folge in Flowzer |
 |---|---|
-| Die Ausführung scheitert oder wird abgebrochen | Ein Versuch ist verbraucht. Bleiben Versuche (Feld „Wiederholungen“ am Service-Task), startet nach 30 Sekunden der nächste, sonst entsteht eine Störung. |
+| Die Ausführung scheitert oder wird abgebrochen | Ein Versuch ist verbraucht. Bleiben Versuche (Feld „Wiederholungen“ am Service-Task), ist der Auftrag nach 30 Sekunden wieder verfügbar, sonst entsteht eine Störung. Die Fehlermeldung steht am Auftrag. |
 | Der Workflow endet ohne den Flowzer-Node | Sofort eine Störung |
 | Der Workflow pausiert an einem Wait-Node (ab 65 Sekunden) oder wartet auf eine Freigabe | Sofort eine Störung. Warten und Freigaben gehören ins Flowzer-Modell. |
-| n8n stürzt ab | Flowzer vergibt den Auftrag nach höchstens fünf Minuten neu, ohne einen Versuch zu verbrauchen. |
+| n8n stürzt ab | Der Auftrag ist nach höchstens fünf Minuten wieder verfügbar, ohne verbrauchten Versuch. |
 | Flowzer ist nicht erreichbar | n8n fragt alle 30 Sekunden weiter und schreibt eine Warnung ins Log. Startet n8n während des Ausfalls neu, wiederholt es die Anmeldung in wachsenden Abständen. |
 
 Solange eine Ausführung läuft, verlängert der Trigger die Sperre. Lange Läufe sind deshalb möglich.

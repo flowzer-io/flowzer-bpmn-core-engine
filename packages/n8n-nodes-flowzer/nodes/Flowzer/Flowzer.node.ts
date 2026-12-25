@@ -1,8 +1,8 @@
 import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 import type { IDataObject, IExecuteFunctions, INodeExecutionData, INodeType, INodeTypeDescription } from 'n8n-workflow';
-import { postJob } from './api';
+import { postJob, type FlowzerJob } from './api';
 
-/** Meldet das Ergebnis eines Auftrags, den der Flowzer Trigger desselben Workflows geholt hat. */
+/** Meldet das Ergebnis eines Auftrags, den der Flowzer Trigger geholt hat. */
 export class Flowzer implements INodeType {
   description: INodeTypeDescription = {
     displayName: 'Flowzer',
@@ -39,11 +39,12 @@ export class Flowzer implements INodeType {
         ],
       },
       {
-        displayName: 'Job ID',
-        name: 'jobId',
-        type: 'string',
+        displayName: 'Job',
+        name: 'job',
+        type: 'json',
         required: true,
-        default: "={{ $('Flowzer Trigger').first().json.id }}",
+        default: "={{ $('Flowzer Trigger').first().json }}",
+        description: 'The job as delivered by the Flowzer Trigger',
       },
       {
         displayName: 'Error Code',
@@ -79,16 +80,16 @@ export class Flowzer implements INodeType {
     }
 
     const operation = this.getNodeParameter('operation', 0) as string;
-    const jobId = this.getNodeParameter('jobId', 0) as string;
+    const job = this.getNodeParameter('job', 0, undefined, { ensureType: 'json' }) as FlowzerJob;
     const variables = this.getNodeParameter('variables', 0, undefined, { ensureType: 'json' }) as IDataObject;
-    const body: IDataObject = { variables };
+    const body: IDataObject = { workerId: job.lockedBy, variables };
     if (operation === 'throw-error') {
       body.errorCode = this.getNodeParameter('errorCode', 0) as string;
       body.errorMessage = this.getNodeParameter('errorMessage', 0) as string;
     }
 
     try {
-      await postJob(this, `${encodeURIComponent(jobId)}/${operation}`, body);
+      await postJob(this, `${encodeURIComponent(job.id)}/${operation}`, body);
     } catch (error) {
       throw new NodeOperationError(this.getNode(), error as Error);
     }

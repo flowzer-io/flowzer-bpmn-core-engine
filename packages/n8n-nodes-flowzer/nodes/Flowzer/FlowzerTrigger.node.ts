@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { NodeConnectionTypes } from 'n8n-workflow';
 import type {
   IDataObject, INodeType, INodeTypeDescription, IRun, ITriggerFunctions, ITriggerResponse,
@@ -12,7 +13,10 @@ const RENEW_MS = 60_000;
 
 async function fetchJobs(context: ITriggerFunctions, maxJobs: number): Promise<FlowzerJob[]> {
   const type = (context.getNodeParameter('jobType') as string).trim();
-  const response = await postJob(context, 'fetch', { type, maxJobs, lockSeconds: LOCK_SECONDS });
+  // Jeder Abruf bekommt eine eigene Kennung. So kann eine alte Ausführung, deren Sperre
+  // abgelaufen ist, keinen inzwischen neu vergebenen Auftrag abschließen.
+  const workerId = randomUUID();
+  const response = await postJob(context, 'fetch', { type, workerId, maxJobs, lockSeconds: LOCK_SECONDS });
   return response.result as FlowzerJob[];
 }
 
@@ -20,10 +24,13 @@ async function fetchJobs(context: ITriggerFunctions, maxJobs: number): Promise<F
 async function runJob(context: ITriggerFunctions, job: FlowzerJob): Promise<void> {
   const report = async (path: string, body: IDataObject) => {
     try {
-      await postJob(context, `${job.id}/${path}`, body);
+      await postJob(context, `${job.id}/${path}`, { workerId: job.lockedBy, ...body });
     } catch (error) {
-      // 404 heißt: Der Workflow hat den Auftrag bereits selbst abgeschlossen.
-      if (error instanceof FlowzerError && error.status === 404) return;
+      const status = error instanceof FlowzerError ? error.status : undefined;
+      // Der Auftrag ist fertig (404) oder gehört dieser Ausführung nicht mehr (409).
+      if (status === 404 || status === 409) clearInterval(renewal);
+      // Im Normalfall hat der Workflow den Auftrag bereits selbst abgeschlossen.
+      if (status === 404) return;
       context.logger.warn(`Flowzer job ${job.id}, ${path}: ${(error as Error).message}`);
     }
   };
@@ -31,17 +38,18 @@ async function runJob(context: ITriggerFunctions, job: FlowzerJob): Promise<void
   const done = context.helpers.createDeferredPromise<IRun>();
   const renewal = setInterval(() => void report('lease', { lockSeconds: LOCK_SECONDS }), RENEW_MS);
   context.emit([[{ json: job }]], undefined, done);
-  const failure = await done.promise.then(
-    describeEnd,
-    (error: Error) => ({ errorMessage: `n8n: ${error.message}` }),
-  );
+  const failure = await done.promise
+    .then(describeEnd)
+    .catch((error: Error) => ({ errorMessage: `n8n: ${error.message}` }));
   clearInterval(renewal);
   await report('fail', failure);
 }
 
 /** Meldung für den Fall, dass der Workflow den Auftrag nicht selbst abgeschlossen hat. */
-function describeEnd({ status, data }: IRun): IDataObject {
-  const { error } = data.resultData;
+function describeEnd(run: IRun | undefined): IDataObject {
+  // Kommt im Queue Mode vor, wenn n8n das Ergebnis eines hängenden Laufs verloren hat.
+  if (!run) return { errorMessage: 'n8n: execution ended without a result' };
+  const { status, data: { resultData: { error } } } = run;
   if (error) return { errorMessage: `n8n: ${error.message}` };
   if (status === 'canceled') return { errorMessage: 'n8n: execution canceled' };
   // Der Workflow hat keine Rückmeldung vorgesehen oder wartet. Ein neuer Versuch hilft nicht,
@@ -106,6 +114,7 @@ export class FlowzerTrigger implements INodeType {
       const poll = async () => {
         try {
           const [job] = await fetchJobs(this, 1);
+          if (closed) return;
           if (job) this.emit([[{ json: job }]]);
           else schedule(poll, POLL_MS);
         } catch (error) {
@@ -119,7 +128,10 @@ export class FlowzerTrigger implements INodeType {
     let active = 0;
     const startJobs = async () => {
       if (active >= maxParallelJobs) return;
-      for (const job of await fetchJobs(this, maxParallelJobs - active)) {
+      const jobs = await fetchJobs(this, maxParallelJobs - active);
+      // Inzwischen deaktiviert: nichts mehr starten. Die Sperre läuft ab, der Auftrag bleibt.
+      if (closed) return;
+      for (const job of jobs) {
         active++;
         void runJob(this, job).finally(() => active--);
       }

@@ -14,7 +14,6 @@ function context(respond, parameters = {}, extra = {}) {
     requests,
     executions: [],
     getCredentials: async () => ({ baseUrl: 'https://flowzer.example.com/' }),
-    getWorkflow: () => ({ id: 'wf1' }),
     getNode: () => ({ name: 'Flowzer' }),
     getNodeParameter: (name) => parameters[name],
     getMode: () => 'trigger',
@@ -38,7 +37,9 @@ async function subscribe(t, queue, { maxParallelJobs = 5, report = () => ok() } 
   mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   t.after(() => mock.timers.reset());
   const trigger = context(
-    (path, body) => (path === 'fetch' ? ok(queue.splice(0, body.maxJobs)) : report(path)),
+    (path, body) => (path === 'fetch'
+      ? ok(queue.splice(0, body.maxJobs).map((id) => ({ id, lockedBy: body.workerId })))
+      : report(path)),
     { jobType: ' zahlung ', maxParallelJobs },
   );
   const { closeFunction } = await new FlowzerTrigger().trigger.call(trigger);
@@ -46,24 +47,24 @@ async function subscribe(t, queue, { maxParallelJobs = 5, report = () => ok() } 
   return { trigger, closeFunction, reports: () => trigger.requests.filter(([path]) => path !== 'fetch') };
 }
 
-// Testzweck: Abschluss und BPMN-Fehler gehen mit der Worker-Kennung des Workflows an den richtigen Endpunkt.
+// Testzweck: Abschluss und BPMN-Fehler gehen mit der Kennung der Vergabe an den richtigen Endpunkt.
 test('Flowzer node reports results and BPMN errors', async () => {
   const items = [{ json: { beleg: 'R-1' } }];
   const run = async (parameters) => {
-    const node = context(() => ok(), { jobId: 'j1', variables: { beleg: 'R-1' }, ...parameters }, { getInputData: () => items });
+    const node = context(() => ok(), { job: { id: 'j1', lockedBy: 'w1' }, variables: { beleg: 'R-1' }, ...parameters }, { getInputData: () => items });
     assert.deepEqual(await new Flowzer().execute.call(node), [items]);
     return node.requests;
   };
   assert.deepEqual(await run({ operation: 'complete' }),
-    [['j1/complete', { workerId: 'n8n:wf1', variables: { beleg: 'R-1' } }]]);
+    [['j1/complete', { workerId: 'w1', variables: { beleg: 'R-1' } }]]);
   assert.deepEqual(await run({ operation: 'throw-error', errorCode: 'BONITAET', errorMessage: 'zu niedrig' }),
-    [['j1/throw-error', { workerId: 'n8n:wf1', variables: { beleg: 'R-1' }, errorCode: 'BONITAET', errorMessage: 'zu niedrig' }]]);
+    [['j1/throw-error', { workerId: 'w1', variables: { beleg: 'R-1' }, errorCode: 'BONITAET', errorMessage: 'zu niedrig' }]]);
 });
 
 // Testzweck: Mehrere Elemente, Fehlerantworten und fremde Antworten werden nicht als Erfolg gewertet.
 test('Flowzer node rejects several items and failed responses', async () => {
   const run = (response, items = [{ json: {} }]) => {
-    const node = context(() => response, { operation: 'complete', jobId: 'j1', variables: {} }, { getInputData: () => items });
+    const node = context(() => response, { operation: 'complete', job: { id: 'j1' }, variables: {} }, { getInputData: () => items });
     return new Flowzer().execute.call(node);
   };
   await assert.rejects(run(ok(), [{ json: {} }, { json: {} }]), /exactly one result/);
@@ -73,8 +74,9 @@ test('Flowzer node rejects several items and failed responses', async () => {
 
 // Testzweck: Es laufen nie mehr Ausführungen als erlaubt; nach einem Ende folgt der nächste Auftrag.
 test('trigger limits parallel jobs', async (t) => {
-  const { trigger } = await subscribe(t, [{ id: 'j1' }, { id: 'j2' }, { id: 'j3' }], { maxParallelJobs: 2 });
-  assert.deepEqual(trigger.requests, [['fetch', { workerId: 'n8n:wf1', type: 'zahlung', maxJobs: 2, lockSeconds: 300 }]]);
+  const { trigger } = await subscribe(t, ['j1', 'j2', 'j3'], { maxParallelJobs: 2 });
+  const [[, { workerId, ...fetch }]] = trigger.requests;
+  assert.deepEqual(fetch, { type: 'zahlung', maxJobs: 2, lockSeconds: 300 });
   mock.timers.tick(5_000);
   await settled();
   assert.deepEqual(trigger.executions.map(({ job }) => job.id), ['j1', 'j2']);
@@ -84,40 +86,61 @@ test('trigger limits parallel jobs', async (t) => {
   mock.timers.tick(5_000);
   await settled();
   assert.deepEqual(trigger.executions.map(({ job }) => job.id), ['j1', 'j2', 'j3']);
+  // Jede Vergabe hat eine eigene Kennung, damit alte Ausführungen neue Vergaben nicht berühren.
+  assert.notEqual(trigger.requests.at(-1)[1].workerId, workerId);
 });
 
-// Testzweck: Die Sperre wird nur während der Ausführung verlängert, auch wenn der Workflow inzwischen deaktiviert ist.
-test('trigger renews the lease until the execution ends', async (t) => {
-  const { trigger, closeFunction, reports } = await subscribe(t, [{ id: 'j1' }], { report: () => gone });
+// Testzweck: Nach dem Deaktivieren holt der Trigger nichts mehr, hält aber die Sperre laufender Aufträge.
+test('deactivated trigger keeps the lease of running jobs', async (t) => {
+  const { trigger, closeFunction, reports } = await subscribe(t, ['j1', 'j2'], { maxParallelJobs: 1 });
   await closeFunction();
   mock.timers.tick(60_000);
   await settled();
-  assert.deepEqual(reports(), [['j1/lease', { workerId: 'n8n:wf1', lockSeconds: 300 }]]);
-  assert.equal(trigger.requests.filter(([path]) => path === 'fetch').length, 1); // kein neuer Abruf
+  const [{ job }] = trigger.executions;
+  assert.deepEqual(reports(), [['j1/lease', { workerId: job.lockedBy, lockSeconds: 300 }]]);
+  assert.equal(trigger.requests.length, 2);
+});
 
-  trigger.executions[0].done.resolve({ status: 'success', data: { resultData: {} } });
+// Testzweck: Kommt die Antwort eines Abrufs erst nach dem Deaktivieren, startet keine Ausführung mehr.
+test('deactivated trigger ignores a late response', async (t) => {
+  const queue = [];
+  const { trigger, closeFunction } = await subscribe(t, queue);
+  queue.push('j1');
+  mock.timers.tick(5_000);
+  await closeFunction();
   await settled();
-  mock.timers.tick(120_000);
+  assert.equal(queue.length, 0);
+  assert.equal(trigger.executions.length, 0);
+});
+
+// Testzweck: Hat der Workflow den Auftrag abgeschlossen, endet die Verlängerung ohne Warnung.
+test('trigger stops renewing a finished job', async (t) => {
+  const { trigger, reports } = await subscribe(t, ['j1'], { report: () => gone });
+  mock.timers.tick(60_000);
   await settled();
-  assert.deepEqual(reports().map(([path]) => path), ['j1/lease', 'j1/fail']);
-  assert.deepEqual(trigger.logger.log, []); // 404: der Workflow hatte bereits gemeldet
+  mock.timers.tick(60_000);
+  await settled();
+  assert.deepEqual(reports().map(([path]) => path), ['j1/lease']);
+  assert.deepEqual(trigger.logger.log, []);
 });
 
 // Testzweck: Fehler verbrauchen einen Versuch; ein Ende ohne Rückmeldung wird sofort zur Störung.
 test('trigger reports how an execution failed', async (t) => {
-  const { trigger, reports } = await subscribe(t, ['j1', 'j2', 'j3', 'j4'].map((id) => ({ id })));
-  const [error, waiting, canceled, rejected] = trigger.executions.map(({ done }) => done);
+  const { trigger, reports } = await subscribe(t, ['j1', 'j2', 'j3', 'j4', 'j5']);
+  const [error, waiting, canceled, rejected, lost] = trigger.executions.map(({ done }) => done);
   error.resolve({ status: 'error', data: { resultData: { error: { message: 'kaputt' } } } });
   waiting.resolve({ status: 'waiting', data: { resultData: {} } });
   canceled.resolve({ status: 'canceled', data: { resultData: {} } });
   rejected.reject(new Error('stopped'));
+  lost.resolve(undefined);
   await settled();
-  const workerId = 'n8n:wf1';
+  const workerId = trigger.executions[0].job.lockedBy;
   assert.deepEqual(Object.fromEntries(reports()), {
     'j1/fail': { workerId, errorMessage: 'n8n: kaputt' },
     'j2/fail': { workerId, errorMessage: 'n8n: workflow ended (waiting) without completing the job', retries: 0 },
     'j3/fail': { workerId, errorMessage: 'n8n: execution canceled' },
     'j4/fail': { workerId, errorMessage: 'n8n: stopped' },
+    'j5/fail': { workerId, errorMessage: 'n8n: execution ended without a result' },
   });
 });
 
@@ -135,7 +158,7 @@ test('trigger surfaces activation errors and survives outages', async (t) => {
   assert.match(trigger.logger.log[0], /ECONNREFUSED/);
 
   trigger.helpers.httpRequestWithAuthentication = request;
-  queue.push({ id: 'j1' });
+  queue.push('j1');
   mock.timers.tick(30_000);
   await settled();
   assert.equal(trigger.executions.length, 1);
