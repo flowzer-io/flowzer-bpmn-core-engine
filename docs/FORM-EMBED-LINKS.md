@@ -183,6 +183,12 @@ weiterhin durch und entfernt den Frame bei bestätigtem Aufgabenverlust.
 werden `PublicOrigin` und `AllowedHostOrigins` als exakte HTTPS-Origins benötigt
 (keine Pfade, Wildcards, Queries oder Credentials).
 
+`compose.coolify.yaml` und `compose.runtime.yml` reichen dafür drei Werte an API und
+Konsole durch: `FLOWZER_EMBED_ENABLED=true`, `FLOWZER_EMBED_API_ORIGIN` (die eigene
+öffentliche Adresse) und `FLOWZER_EMBED_HOST_ORIGINS` (über diese Vorlagen
+genau eine Host-Anwendung). Zum Abschalten alle drei zurücksetzen: Ohne die Adressen
+antwortet die Konsole auf `/embed.html` mit 404, sonst liefert sie die Seite weiter aus.
+
 Migration `022_start_form_embed_grants.sql` ergänzt getrennt eine leere
 Startgrant-Tabelle ohne Task-Fremdschlüssel. Die Obergrenze von vier Links je
 stabiler Person/Definitionsversion wird über API-Prozesse hinweg unter einer
