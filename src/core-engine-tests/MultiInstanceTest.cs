@@ -105,6 +105,23 @@ public class MultiInstanceTest
         instance.ProcessInstanceState.Should().Be(ProcessInstanceState.Completed);
     }
 
+    // Testzweck: Erfüllt erst das Ergebnis eines Durchlaufs die Abbruchbedingung, beginnt kein
+    // weiterer Durchlauf und der Prozess läuft weiter, statt hängen zu bleiben.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async System.Threading.Tasks.Task CompletionCondition_ShouldEndAfterTheResultThatMeetsIt(bool sequential)
+    {
+        var instance = await Start("serviceTask", string.Format(ServiceTask, ""), "[\"a\",\"b\",\"c\"]", sequential,
+            completion: "<bpmn:completionCondition>=item = &#34;fertig&#34;</bpmn:completionCondition>");
+        var result = new ExpandoObject();
+        result.SetValue("item", "fertig");
+
+        instance.HandleTaskResult(instance.GetActiveServiceTasks().First().Id, result);
+
+        instance.GetActiveServiceTasks().Should().BeEmpty();
+        instance.ProcessInstanceState.Should().Be(ProcessInstanceState.Completed);
+    }
+
     private static string SubProcessContent(string extension) => extension + """
         <bpmn:startEvent id="SS"><bpmn:outgoing>I1</bpmn:outgoing></bpmn:startEvent>
         <bpmn:userTask id="Inner" name="Inner"><bpmn:incoming>I1</bpmn:incoming><bpmn:outgoing>I2</bpmn:outgoing></bpmn:userTask>

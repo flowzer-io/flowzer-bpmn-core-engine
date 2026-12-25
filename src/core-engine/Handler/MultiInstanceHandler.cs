@@ -14,6 +14,24 @@ public class MultiInstanceHandler : DefaultFlowNodeHandler
         var multiInstanceTokens =
             GenerateMultiInstanceTokens(token, multiInstanceType, processInstance);
 
+        var loopActivity = (Activity)token.CurrentFlowNode!;
+        var loopCharacteristics = (MultiInstanceLoopCharacteristics)loopActivity.LoopCharacteristics!;
+
+        // Die Abbruchbedingung kommt zuerst: Nacheinander ausgeführt darf nach dem Durchlauf, der
+        // sie erfüllt, kein weiterer mehr beginnen.
+        var completionCondition = loopCharacteristics.CompletionCondition?.Body;
+        var endsEarly = !string.IsNullOrWhiteSpace(completionCondition)
+                        && childTokens.Where(t => t.State == FlowNodeState.Completed).Any(childToken =>
+                            processInstance.FlowzerConfig.ExpressionHandler.MatchExpression(
+                                childToken.Variables!, completionCondition));
+        if (endsEarly)
+        {
+            foreach (var activeChild in childTokens.Where(t => t.State == FlowNodeState.Active))
+            {
+                processInstance.WithdrawScope(activeChild);
+            }
+        }
+
         switch (multiInstanceType)
         {
             case MultiInstanceType.Parallel:
@@ -27,7 +45,7 @@ public class MultiInstanceHandler : DefaultFlowNodeHandler
                 break;
 
             case MultiInstanceType.Sequential:
-                if (childTokens.Count < multiInstanceTokens.Count &&
+                if (!endsEarly && childTokens.Count < multiInstanceTokens.Count &&
                     childTokens.All(t => t.State == FlowNodeState.Completed))
                 {
                     processInstance.Tokens.Add(multiInstanceTokens[childTokens.Count]);
@@ -40,38 +58,13 @@ public class MultiInstanceHandler : DefaultFlowNodeHandler
                 throw new ArgumentOutOfRangeException(nameof(token));
         }
 
-        var loopActivity = (Activity)token.CurrentFlowNode!;
-        var loopCharacteristics = (MultiInstanceLoopCharacteristics)loopActivity.LoopCharacteristics!;
-        
-        // Überprüfen der CompletionCondition
-        if (loopCharacteristics.CompletionCondition != null &&
-            !string.IsNullOrWhiteSpace(loopCharacteristics.CompletionCondition.Body))
-        {
-            foreach (var childToken in childTokens.Where(t => t.State == FlowNodeState.Completed))
-            {
-                var completionConditionResult
-                    = processInstance.FlowzerConfig.ExpressionHandler.MatchExpression(childToken.Variables!,
-                        loopCharacteristics.CompletionCondition!.Body);
-
-                if (!completionConditionResult) continue;
-                foreach (var activeChild in childTokens.Where(t => t.State == FlowNodeState.Active))
-                {
-                    processInstance.WithdrawScope(activeChild);
-                }
-
-                break;
-            }
-        }
-        
-        
-        
         // Wenn alle ChildTokens abgeschlossen sind, wird die OutputCollection erstellt und gefüllt (ansonsten return).
         
-        if (childTokens.Count != multiInstanceTokens.Count ||
+        if (!endsEarly && childTokens.Count != multiInstanceTokens.Count ||
             childTokens.Any(t => t.State != FlowNodeState.Completed && t.State != FlowNodeState.Withdrawn)) return;
         
         var outCollection = new List<object?>();
-        foreach (var completedToken in childTokens)
+        foreach (var completedToken in childTokens.Where(t => t.State == FlowNodeState.Completed))
         {
             if (!string.IsNullOrEmpty(loopCharacteristics.FlowzerLoopCharacteristics!.OutputElement) && completedToken.OutputData != null)
             {
