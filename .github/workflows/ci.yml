@@ -325,6 +325,33 @@ jobs:
           npm run typecheck
           npm audit --audit-level=high
 
+  n8n_nodes:
+    name: n8n-Baustein
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/n8n-nodes-flowzer
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: packages/n8n-nodes-flowzer/package-lock.json
+
+      - name: Abhängigkeiten installieren
+        run: npm ci --ignore-scripts
+
+      - name: Bauen und prüfen
+        run: npm test
+
+      - name: Paketinhalt prüfen
+        run: npm pack --dry-run
+
   console_smoke:
     name: UI-Smoke-Tests der Konsole
     runs-on: ubuntu-latest

@@ -1,0 +1,34 @@
+{
+  "name": "@flowzer/n8n-nodes-flowzer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Flowzer-Service-Tasks in n8n bearbeiten",
+  "license": "MPL-2.0",
+  "keywords": ["n8n-community-node-package", "flowzer", "bpmn"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/flowzer-io/flowzer-bpmn-core-engine.git",
+    "directory": "packages/n8n-nodes-flowzer"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc && node -e \"require('node:fs').copyFileSync('nodes/Flowzer/flowzer.svg','dist/nodes/Flowzer/flowzer.svg')\"",
+    "test": "npm run build && node --test test/*.test.cjs",
+    "prepack": "npm run build"
+  },
+  "engines": { "node": ">=22.12.0" },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": ["dist/credentials/FlowzerOAuth2Api.credentials.js"],
+    "nodes": [
+      "dist/nodes/Flowzer/FlowzerTrigger.node.js",
+      "dist/nodes/Flowzer/Flowzer.node.js"
+    ]
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "n8n-workflow": "2.50.15",
+    "typescript": "^5.7.3"
+  },
+  "peerDependencies": { "n8n-workflow": "*" }
+}

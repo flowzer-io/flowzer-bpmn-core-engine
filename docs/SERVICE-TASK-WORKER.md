@@ -55,6 +55,10 @@ drei Wege zurück. Beide sind standardmäßig aus und rufen ohne ausdrückliche 
 nichts auf. Eingaben, Ergebnisse, Secrets und Fehlerabbildung stehen in
 [CONNECTORS.md](CONNECTORS.md).
 
+Wer Aufträge mit n8n bearbeiten möchte, nutzt den
+[n8n-Baustein](../packages/n8n-nodes-flowzer/README.md). Er ist ein externer Worker nach genau
+diesem Vertrag.
+
 ## Abholen und zurückmelden
 
 Die Worker-Endpunkte unter `/job` verlangen die Rolle **Worker** (`Authentication__JwtBearer__Roles__Worker`). Ein Auftrag enthält die Eingabewerte des Prozessschritts; wer nur Aufgaben bearbeitet, soll deswegen nicht die Eingaben aller Service-Tasks lesen können. `GET /job`, die Webhook-Verwaltung und `POST /job/{jobId}/retry` sind dagegen Betriebssachen und verlangen die Betriebsrolle.
