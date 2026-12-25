@@ -170,21 +170,59 @@ public partial class InstanceEngine
             return;
         }
 
+        // Eingänge gehören zum einzelnen Durchlauf: Erst dort gibt es das aktuelle Element.
+        if (IsMultiInstanceBody(token)) return;
+
+        // Ein Durchlauf bringt sein Element und den Schleifenzähler als eigene Variablen mit.
+        // Sie müssen für die Zuordnung sichtbar bleiben und verdecken gleichnamige des Scopes.
+        var body = Tokens.SingleOrDefault(t => t.Id == token.ParentTokenId && IsMultiInstanceBody(t));
+        var loopVariables = body == null ? null : token.Variables;
+
         token.Variables = new Variables();
 
         mapping.InputMappings?.ForEach(ioMapping =>
         {
             // Ein expliziter Subprozess-Eingang liest vor seiner Scope-Erzeugung
             // aus dem Parent, niemals aus dem eben initialisierten leeren eigenen Scope.
-            var variablesToken = GetMappedSubProcessScope(token)
-                ?? GetCorrectVariablesToken(token, ioMapping.Source,
-                    includeCurrentToken: token.CurrentFlowNode is not SubProcess);
+            // Der Körper einer Mehrfachausführung hat keine eigenen Variablen; ein Durchlauf
+            // liest deshalb aus dem Scope, in dem die Mehrfachausführung steht.
+            var variablesToken = GetMappedSubProcessScope(body ?? token)
+                ?? GetCorrectVariablesToken(body ?? token, ioMapping.Source,
+                    includeCurrentToken: body == null && token.CurrentFlowNode is not SubProcess);
             if (variablesToken.Variables == null)
                 throw new FlowzerRuntimeException($"Variable {ioMapping.Source} not found in any parent token");
             
+            var sourceVariables = loopVariables == null
+                ? variablesToken.Variables
+                : Overlay(variablesToken.Variables, loopVariables);
+
             token.Variables.TryAdd(ioMapping.Target,
-                FlowzerConfig.ExpressionHandler.GetValue(variablesToken.Variables, ioMapping.Source));
+                FlowzerConfig.ExpressionHandler.GetValue(sourceVariables, ioMapping.Source));
         });
+    }
+
+    private static Variables Overlay(Variables scope, Variables local)
+    {
+        var merged = new Variables();
+        var values = (IDictionary<string, object?>)merged;
+        foreach (var (key, value) in (IDictionary<string, object?>)scope) values[key] = value;
+        foreach (var (key, value) in (IDictionary<string, object?>)local) values[key] = value;
+        return merged;
+    }
+
+    /// <summary>
+    /// Alles, was die Abbruchbedingung nach einem Durchlauf sieht: die umgebenden Variablen, darüber
+    /// Element und Zähler, darüber die eigenen Werte. Element und Zähler kommen eigens dazu, weil eine
+    /// Eingangszuordnung sie aus den Variablen des Durchlaufs entfernt.
+    /// </summary>
+    internal Variables GetLoopVariables(Token run, Variables loopVariables)
+    {
+        var visible = Overlay(loopVariables, run.Variables ?? new Variables());
+        for (var scope = Parent(run); scope is not null; scope = Parent(scope))
+            if (scope.Variables is not null) visible = Overlay(scope.Variables, visible);
+        return visible;
+
+        Token? Parent(Token token) => Tokens.SingleOrDefault(t => t.Id == token.ParentTokenId);
     }
 
     public Token GetCorrectVariablesToken(Token token, string name, bool includeCurrentToken = true)
