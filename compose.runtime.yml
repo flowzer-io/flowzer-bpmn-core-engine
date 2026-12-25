@@ -76,6 +76,11 @@ services:
       IdentityDirectory__ClientId: ${FLOWZER_DIRECTORY_CLIENT_ID:-}
       IdentityDirectory__ClientSecret: ${FLOWZER_DIRECTORY_CLIENT_SECRET:-}
       IdentityDirectory__SyncIntervalSeconds: ${FLOWZER_DIRECTORY_SYNC_INTERVAL_SECONDS:-300}
+      # Opt-in: Formulare in genau einer Host-Anwendung einbetten (docs/FORM-EMBED-LINKS.md).
+      # Die Konsole erhaelt dieselben beiden Origins und liefert erst damit /embed.html aus.
+      FormEmbedding__Enabled: ${FLOWZER_EMBED_ENABLED:-false}
+      FormEmbedding__PublicOrigin: ${FLOWZER_EMBED_API_ORIGIN:-}
+      FormEmbedding__AllowedHostOrigins__0: ${FLOWZER_EMBED_HOST_ORIGINS:-}
       # API-Anfragen kommen ueber Gateway und Konsolen-nginx aus dem privaten
       # Compose-Netz. Nur aus diesem explizit konfigurierten Netz werden Hostschema
       # und Clientadresse fuer OIDC, Secure-Cookies und Rate-Limits uebernommen.
@@ -107,6 +112,8 @@ services:
       FLOWZER_API_BASE_URL: /
       FLOWZER_BFF_ENABLED: ${FLOWZER_BFF_ENABLED:-true}
       FLOWZER_ACCENT: ${FLOWZER_ACCENT:-iris}
+      FLOWZER_EMBED_API_ORIGIN: ${FLOWZER_EMBED_API_ORIGIN:-}
+      FLOWZER_EMBED_HOST_ORIGINS: ${FLOWZER_EMBED_HOST_ORIGINS:-}
     depends_on:
       api:
         condition: service_healthy
