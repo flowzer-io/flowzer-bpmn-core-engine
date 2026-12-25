@@ -575,7 +575,7 @@ public partial class BpmnBusinessLogic
             .Select(job => new InstanceMigrationFinding(
                 InstanceMigrationCodes.ServiceTaskJobInProgress,
                 job.FlowNodeId,
-                "A worker currently holds the job of this service task."))
+                "A worker currently holds the job of this step."))
             .ToArray();
     }
 

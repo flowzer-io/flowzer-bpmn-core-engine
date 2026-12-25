@@ -628,7 +628,8 @@ public class InstanceMigrationTest
         waiting.InclusiveForkId = Guid.NewGuid();
         waiting.InclusiveForkSize = 2;
         InstanceMigration.Plan(instance.Tokens, await LoadInline(JoinProcess.Replace("FA2", "FA2New")))
-            .Problems.Should().ContainSingle();
+            .Problems.Should().ContainSingle()
+            .Which.Code.Should().Be(InstanceMigrationProblemCode.IncomingFlowMissing);
         waiting.InclusiveForkId = null;
         waiting.InclusiveForkSize = null;
 
