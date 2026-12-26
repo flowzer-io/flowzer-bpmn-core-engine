@@ -281,6 +281,7 @@ public class OpenApiContractTest
         GetResponse(login, "302").Should().NotBeNull();
         GetResponse(login, "404").Should().NotBeNull();
         GetProblemResponse(login, "400").Should().Be("#/components/schemas/ProblemDetails");
+        GetProblemResponse(login, "502").Should().Be("#/components/schemas/ApiProblemDetails");
 
         var session = GetOperation(paths, "/bff/session", "get");
         GetResponseSchema(session, "200").Should().Be("#/components/schemas/BffSessionDto");
