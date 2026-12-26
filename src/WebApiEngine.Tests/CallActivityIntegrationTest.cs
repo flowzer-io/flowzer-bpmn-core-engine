@@ -386,7 +386,7 @@ public sealed class CallActivityIntegrationTest
         var engine = context.Services.GetRequiredService<BpmnBusinessLogic>();
         await DeployAsync(context.Storage, engine, CalledDefinitionId, CalledXml());
         await DeployAsync(context.Storage, engine, CallerDefinitionId, CallerXml());
-        using var initiator = context.CreateClient();
+        using var initiator = context.CreateClient(authorizedClientId: "client-a");
 
         using var started = await initiator.PostAsJsonAsync(
             $"/definition/meta/{CallerDefinitionId}/instance", new { variables = new { antragsnummer = "4711" } });
@@ -400,6 +400,9 @@ public sealed class CallActivityIntegrationTest
         using (new AssertionScope())
         {
             var child = children!.Result.Should().ContainSingle().Subject;
+            // Testzweck: Der gespeicherte Kindstart übernimmt den verifizierten Startclient.
+            var stored = await context.Storage.InstanceStorage.GetProcessInstance(child.InstanceId);
+            stored.Tokens.Single(token => token.ParentTokenId is null).StartClientId.Should().Be("client-a");
             using var childResponse = await initiator.GetAsync($"/instance/{child.InstanceId}");
             childResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 

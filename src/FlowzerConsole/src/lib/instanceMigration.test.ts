@@ -125,6 +125,13 @@ describe('Befunde als deutsche Sätze', () => {
     expect(text).toMatch(/unverändert/);
   });
 
+  // Testzweck: Die Startsperre wird ohne technische Meldung verständlich erklärt.
+  it('erklärt die Sperre anhand des Startclients', () => {
+    const text = migrationFindingText({ code: 'StartClientBlocked', flowNodeId: null, message: 'x' });
+    expect(text).toMatch(/Startclient/);
+    expect(text).toMatch(/gesperrt/);
+  });
+
   // Testzweck: Kann die Ablage keine Entwürfe mitnehmen, hilft dem Bearbeiter kein
   // Wiederholen — das ist eine Sache des Betriebs und muss als solche dastehen.
   it('verweist bei fehlender Entwurfsablage an den Betrieb', () => {

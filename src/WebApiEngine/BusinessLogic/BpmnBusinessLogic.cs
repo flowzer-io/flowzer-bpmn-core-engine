@@ -24,7 +24,8 @@ public partial class BpmnBusinessLogic(
     ILogger<BpmnBusinessLogic>? logger = null,
     UserTaskDeadlinePolicy? userTaskDeadlinePolicy = null,
     IAiSecretStore? aiSecretStore = null,
-    AiToolRegistry? aiToolRegistry = null)
+    AiToolRegistry? aiToolRegistry = null,
+    Microsoft.Extensions.Options.IOptions<InstanceMigrationOptions>? migrationOptions = null)
 {
     private readonly UserTaskDeadlinePolicy _userTaskDeadlinePolicy =
         userTaskDeadlinePolicy ?? UserTaskDeadlinePolicy.Default;
@@ -1003,7 +1004,8 @@ public partial class BpmnBusinessLogic(
         AuthenticatedSubject? initiator = null,
         IdempotencyRequest? idempotency = null,
         Guid? expectedDefinitionId = null,
-        string? externalReference = null)
+        string? externalReference = null,
+        string? startClientId = null)
     {
         // Auch interne Aufrufer haben denselben begrenzten Metadatenvertrag.
         // Vor Sperre/Idempotenzreservierung prüfen und niemals den Wert ausgeben.
@@ -1045,6 +1047,7 @@ public partial class BpmnBusinessLogic(
                 // Metadaten gehören nicht in den Prozessvariablenscope. Der Master bleibt
                 // bei allen folgenden Mutationen und Storage-Roundtrips erhalten.
                 instance.MasterToken.Initiator = initiator;
+                instance.MasterToken.StartClientId = startClientId;
                 instance.MasterToken.ExternalReference = externalReference;
                 var processInstanceInfo = CreateProcessInstanceInfo(
                     deployedDefinition.Id,

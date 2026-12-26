@@ -143,6 +143,7 @@ const FINDING_TEXT: Record<string, (flowNodeId: string | null | undefined) => st
   BoundaryEventAlreadyTriggered: (node) =>
     `An ${step(node, 'einem Schritt')} hat bereits ein angeheftetes Ereignis (z. B. ein Timer) ausgelöst; die Migration würde es erneut scharf schalten.`,
   AlreadyOnTargetVersion: () => 'Die Instanz läuft bereits auf der Zielversion.',
+  StartClientBlocked: () => 'Für diesen Startclient ist die Umstellung gesperrt. Die Instanz bleibt unverändert.',
   // Der Befund nennt den wartenden Schritt, nicht das fehlende Ziel: Nur so findet der
   // Betrieb die Zeile wieder, in der er zuordnen muss.
   MappingTargetMissing: (node) =>
