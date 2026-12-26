@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using WebApiEngine.Auth;
+using WebApiEngine.Middleware;
 using WebApiEngine.Shared;
 
 namespace WebApiEngine.Controller;
@@ -36,6 +37,7 @@ public sealed class BffController(
     [ProducesResponseType(StatusCodes.Status302Found)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiProblemDetails>(StatusCodes.Status502BadGateway, "application/problem+json")]
     public IActionResult Login([FromQuery] string? returnTo = "/")
     {
         if (!options.IsBffEnabled)

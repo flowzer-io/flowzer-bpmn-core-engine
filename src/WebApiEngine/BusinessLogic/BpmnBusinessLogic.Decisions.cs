@@ -50,6 +50,10 @@ public partial class BpmnBusinessLogic
         {
             foreach (var decision in decisions)
             {
+                // Ein früher Abschluss oder ein Fehler-Boundary kann weitere Durchläufe zurückziehen.
+                if (!current.Instance.GetWaitingBusinessRuleTasks().Any(token => token.Id == decision.TokenId))
+                    continue;
+
                 countStep();
                 await EvaluateDecision(storageSystem, current.Instance, decision);
             }

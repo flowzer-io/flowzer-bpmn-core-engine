@@ -782,6 +782,99 @@ public class AuthenticationAndCorsIntegrationTest
         return new TestWebApplicationFactory(storage, environmentName, settings, useStaticSigningKey: true);
     }
 
+    // Testzweck: Nur fachliche PAR-Ablehnungen liefern den stabilen, detailfreien Fehlervertrag.
+    [TestCase(400, "invalid_redirect_uri", 502)]
+    [TestCase(400, "invalid_request", 502)]
+    [TestCase(400, "unsafe-marker", 500)]
+    [TestCase(400, "server_error", 500)]
+    [TestCase(503, "invalid_redirect_uri", 500)]
+    [TestCase(0, "", 500)]
+    public async Task BffLogin_ParFailure(int status, string error, int expected)
+    {
+        var logger = new CapturingLogger<BffController>();
+        await using var factory = CreateBffFactory(new TestStorage(), configureTestServices: services =>
+        {
+            services.AddSingleton<ILogger<BffController>>(logger);
+            services.Configure<OpenIdConnectOptions>(FlowzerAuthenticationSchemes.OpenIdConnect,
+                options => options.BackchannelHttpHandler = new ParStub(status, error));
+            UseOidcConfiguration(services, new StaticConfigurationManager<OpenIdConnectConfiguration>(
+                new OpenIdConnectConfiguration
+                {
+                    Issuer = Issuer,
+                    AuthorizationEndpoint = $"{Issuer}/auth",
+                    PushedAuthorizationRequestEndpoint = $"{Issuer}/par"
+                }));
+        });
+        using var client = CreateSecureCookieClient(factory);
+        var response = await client.GetAsync("/bff/login");
+        ((int)response.StatusCode).Should().Be(expected);
+        if (expected == 502)
+            await AssertRejection(response, logger, error, error == "invalid_request" ? "redacted" : "Invalid parameter: redirect_uri");
+        else
+            logger.Entries.Should().BeEmpty();
+    }
+
+    // Testzweck: Erst nach gültiger Korrelation darf der Callback eine Ablehnung melden.
+    [TestCase(true, "access_denied", 502)]
+    [TestCase(false, "access_denied", 500)]
+    [TestCase(true, "temporarily_unavailable", 500)]
+    public async Task BffLogin_CallbackFailure(bool validState, string error, int expected)
+    {
+        var logger = new CapturingLogger<BffController>();
+        await using var factory = CreateBffFactory(new TestStorage(), configureTestServices: services =>
+            services.AddSingleton<ILogger<BffController>>(logger));
+        using var client = CreateSecureCookieClient(factory);
+        var challenge = await client.GetAsync("/bff/login");
+        var state = QueryHelpers.ParseQuery(challenge.Headers.Location!.Query)["state"].ToString();
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["state"] = validState ? state : "invalid",
+            ["error"] = error,
+            ["error_description"] = "Invalid parameter: redirect_uri\r\nunsafe-marker" + new string('x', 500),
+            ["error_uri"] = "https://example.invalid/unsafe-marker"
+        });
+        var response = await client.PostAsync("/bff/signin-oidc", form);
+        ((int)response.StatusCode).Should().Be(expected);
+        if (expected == 502)
+            await AssertRejection(response, logger, error, "redacted");
+        else
+            logger.Entries.Should().BeEmpty();
+    }
+
+    private static async Task AssertRejection(HttpResponseMessage response,
+        CapturingLogger<BffController> logger, string error, string description)
+    {
+        response.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+        var body = await response.Content.ReadAsStringAsync();
+        body.Should().NotContain(error).And.NotContain("unsafe-marker").And.NotContain("redirect_uri");
+        using var json = System.Text.Json.JsonDocument.Parse(body);
+        json.RootElement.GetProperty("code").GetString().Should().Be("bff.authorization-rejected");
+        json.RootElement.GetProperty("status").GetInt32().Should().Be(502);
+        var entry = logger.Entries.Should().ContainSingle().Which;
+        entry.Exception.Should().BeNull();
+        entry.Message.Should().Contain($"error={error}").And.Contain($"error_description={description}")
+            .And.NotContain("unsafe-marker").And.NotContain("\r").And.NotContain("\n");
+        entry.Message.Length.Should().BeLessThan(200);
+    }
+
+    private sealed class ParStub(int status, string error) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            request.RequestUri!.AbsoluteUri.Should().Be($"{Issuer}/par");
+            if (status == 0) throw new HttpRequestException("offline");
+            return Task.FromResult(new HttpResponseMessage((HttpStatusCode)status)
+            {
+                Content = JsonContent.Create(new
+                {
+                    error,
+                    error_description = error == "invalid_request" ? "unsafe-marker\r\nunsafe-marker" : "Invalid parameter: redirect_uri",
+                    extra = "unsafe-marker"
+                })
+            });
+        }
+    }
+
     private static TestWebApplicationFactory CreateBffFactory(
         TestStorage storage,
         string? bffClientSecret = "test-client-secret",

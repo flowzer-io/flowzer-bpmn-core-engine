@@ -79,6 +79,14 @@ public sealed class InstanceMigrationTest
         await InstanceMigrationScenarios.NoDraftStorageAsync(new FileSystemTransactionalStorageProvider());
     }
 
+    // Testzweck: Ein neuer unterbrechender Timer-Start wird einmal für den Prozess gemeldet.
+    [Test]
+    public async Task Migration_ShouldAnnounceEventSubProcessTimer()
+    {
+        using var context = new AuthenticatedWorkflowTestContext();
+        await InstanceMigrationScenarios.EventSubProcessTimerNoticeAsync(new FileSystemTransactionalStorageProvider());
+    }
+
     // Testzweck: Timer rechnen nach dem Umzug mit der Dauer der Zielversion ab dem
     // urspruenglichen Beginn des Wartens; die Vorschau muss davor warnen — auch fuer einen
     // Boundary-Timer, den erst die Zielversion anheftet.

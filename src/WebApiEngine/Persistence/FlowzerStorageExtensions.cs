@@ -25,6 +25,7 @@ public static class FlowzerStorageExtensions
             return services;
         }
 
+        // Validate hat beide Verbindungszeichenfolgen vor dem Poolaufbau geprüft.
         var dataSourceBuilder = new NpgsqlDataSourceBuilder(options.PostgreSql.ConnectionString);
         // Gemeinsame Cluster begrenzen Verbindungen je Rolle; der Pool bleibt darunter, damit
         // Lastspitzen in einer Warteschlange landen statt in "too many connections for role".
@@ -112,13 +113,14 @@ public static class FlowzerStorageExtensions
             return;
         }
 
+        var migrationConnectionString = options.PostgreSql.ResolveMigrationConnectionString();
         var applied = await PostgreSqlMigrator.ApplyAsync(
-            options.PostgreSql.ResolveMigrationConnectionString(),
+            migrationConnectionString,
             options.PostgreSql.Schema,
             cancellationToken);
         logger.LogInformation("Applied {Count} PostgreSQL migration(s) to schema {Schema}: {Versions}",
             applied.Count, options.PostgreSql.Schema, string.Join(", ", applied));
-        await using var dataSource = NpgsqlDataSource.Create(options.PostgreSql.ResolveMigrationConnectionString());
+        await using var dataSource = NpgsqlDataSource.Create(migrationConnectionString);
         using var storage = new PostgreSqlTransactionalStorage(dataSource, options.PostgreSql.Schema);
         await storage.LockForFormCompatibilityUpgradeAsync();
         var upgraded = await LegacyFormBindingUpgrade.ApplyAsync(storage);
