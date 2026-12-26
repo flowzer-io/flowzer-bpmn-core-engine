@@ -51,9 +51,9 @@ public sealed class ApiExceptionLoggingTest
         Assert.That(logs.Entries.Where(entry => entry.Level >= LogLevel.Warning), Is.Empty);
         // Request-Start/-Ende enthalten die konkrete URL. ExceptionHandlerMiddleware bleibt in der Prüfung.
         var entries = logs.Entries.Where(entry => entry.Category != "Microsoft.AspNetCore.Hosting.Diagnostics").ToArray();
-        Assert.That(entries.Any(entry => entry.Level == LogLevel.Information
+        Assert.That(entries.Count(entry => entry.Level == LogLevel.Information
             && entry.Message.Contains(Route) && entry.Message.Contains("422")
-            && entry.Message.Contains("selection.invalid")), Is.True);
+            && entry.Message.Contains("selection.invalid")), Is.EqualTo(1));
         foreach (var entry in entries)
         {
             Assert.That(entry.Exception, Is.Null);
@@ -64,16 +64,18 @@ public sealed class ApiExceptionLoggingTest
     }
 
     // Testzweck: Ein unerwarteter Fehler liefert 500 und bleibt samt Originalexception und Stacktrace diagnostizierbar.
-    [Test]
-    public async Task UnexpectedFailure_ReturnsServerErrorAndLogsOriginalException()
+    // Das gilt auch für allgemeine .NET-Ausnahmen mit 4xx, weil dahinter ein Programmierfehler stecken kann.
+    [TestCase(typeof(InvalidOperationException), HttpStatusCode.InternalServerError)]
+    [TestCase(typeof(ArgumentNullException), HttpStatusCode.BadRequest)]
+    public async Task UnexpectedFailure_LogsOriginalException(Type type, HttpStatusCode expectedStatus)
     {
-        var failure = new InvalidOperationException("Unexpected test failure");
+        var failure = (Exception)Activator.CreateInstance(type, "Unexpected test failure")!;
         var logs = new LogProvider();
         using var host = await StartHostAsync(logs, failure);
         using var client = host.GetTestClient();
         using var response = await client.PostAsync(Path, null);
 
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
+        Assert.That(response.StatusCode, Is.EqualTo(expectedStatus));
         var errors = logs.Entries.Where(entry => entry.Level == LogLevel.Error);
         Assert.That(errors.Select(entry => entry.Exception), Has.Some.SameAs(failure));
         Assert.That(failure.StackTrace, Is.Not.Null.And.Not.Empty);

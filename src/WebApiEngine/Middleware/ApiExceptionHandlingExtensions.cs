@@ -22,7 +22,7 @@ public static class ApiExceptionHandlingExtensions
     {
         return app.UseExceptionHandler(new ExceptionHandlerOptions
         {
-            SuppressDiagnosticsCallback = diagnostics => diagnostics.HttpContext.Response.StatusCode is >= 400 and < 500,
+            SuppressDiagnosticsCallback = diagnostics => IsExpectedRejection(diagnostics.Exception),
             ExceptionHandler = async context =>
             {
                 var exception = context.Features.Get<IExceptionHandlerPathFeature>()?.Error;
@@ -314,6 +314,14 @@ public static class ApiExceptionHandlingExtensions
             }
         });
     }
+
+    /// <summary>
+    /// Erwartete fachliche Ablehnung mit eigenem Ausnahmetyp. Allgemeine .NET-Ausnahmen wie ArgumentException
+    /// können auch Programmierfehler sein und behalten deshalb trotz 4xx ihre volle Diagnose.
+    /// </summary>
+    internal static bool IsExpectedRejection(Exception exception) =>
+        MapStatusCode(exception) is >= 400 and < 500
+        && exception.GetType().Namespace?.StartsWith("System", StringComparison.Ordinal) != true;
 
     private static int MapStatusCode(Exception exception)
     {

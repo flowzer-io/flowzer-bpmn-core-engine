@@ -48,7 +48,8 @@ public sealed class FlowzerRequestDiagnosticsMiddleware(
             return;
         }
 
-        if (statusCode is >= 400 and < 500 && context.Features.Get<IExceptionHandlerFeature>() is { } handled)
+        if (context.Features.Get<IExceptionHandlerFeature>() is { } handled
+            && ApiExceptionHandlingExtensions.IsExpectedRejection(handled.Error))
         {
             var route = (handled.Endpoint as RouteEndpoint)?.RoutePattern.RawText ?? "unmatched";
             logger.LogInformation("Handled route {RouteName} with status {StatusCode} and error code {ErrorCode}.",
