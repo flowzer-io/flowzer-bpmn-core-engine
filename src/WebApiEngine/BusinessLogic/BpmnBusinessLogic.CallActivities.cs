@@ -169,6 +169,7 @@ public partial class BpmnBusinessLogic
         // Wer den Vorgang angestossen hat, soll ihn durchgaengig sehen koennen. Aufgaben im
         // Kind folgen davon unberuehrt ihrem eigenen Zuweisungsmodell.
         instance.MasterToken.Initiator = caller.Instance.MasterToken.Initiator;
+        instance.MasterToken.StartClientId = caller.Instance.MasterToken.StartClientId;
 
         caller.Instance.BindCalledInstance(call.TokenId, instance.InstanceId);
 

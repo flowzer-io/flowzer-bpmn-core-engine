@@ -1003,7 +1003,8 @@ public partial class BpmnBusinessLogic(
         AuthenticatedSubject? initiator = null,
         IdempotencyRequest? idempotency = null,
         Guid? expectedDefinitionId = null,
-        string? externalReference = null)
+        string? externalReference = null,
+        string? startClientId = null)
     {
         // Auch interne Aufrufer haben denselben begrenzten Metadatenvertrag.
         // Vor Sperre/Idempotenzreservierung prüfen und niemals den Wert ausgeben.
@@ -1045,6 +1046,7 @@ public partial class BpmnBusinessLogic(
                 // Metadaten gehören nicht in den Prozessvariablenscope. Der Master bleibt
                 // bei allen folgenden Mutationen und Storage-Roundtrips erhalten.
                 instance.MasterToken.Initiator = initiator;
+                instance.MasterToken.StartClientId = startClientId;
                 instance.MasterToken.ExternalReference = externalReference;
                 var processInstanceInfo = CreateProcessInstanceInfo(
                     deployedDefinition.Id,

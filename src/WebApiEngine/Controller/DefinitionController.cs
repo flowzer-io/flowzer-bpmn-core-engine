@@ -214,7 +214,8 @@ public class DefinitionController(
                     : body?.ExpectedDefinitionId.HasValue == true ? "version-bound-start:v1" : null);
             var processInstance = await bpmnBusinessLogic.StartProcessInstance(id, body?.Variables,
                 initiator: currentUser.Identity, idempotency: idempotency,
-                expectedDefinitionId: body?.ExpectedDefinitionId, externalReference: body?.ExternalReference);
+                expectedDefinitionId: body?.ExpectedDefinitionId, externalReference: body?.ExternalReference,
+                startClientId: currentUser.AuthorizedClientId);
             var processInstanceDto = await processInstance.ToDtoAsync(storageSystem.DefinitionStorage, canInspect);
             return Ok(new ApiStatusResult<ProcessInstanceInfoDto>(processInstanceDto));
         }

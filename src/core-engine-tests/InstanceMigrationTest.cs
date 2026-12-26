@@ -560,6 +560,7 @@ public class InstanceMigrationTest
         master.CompletedByUserId = Guid.NewGuid();
         master.CompletedByActor = actor;
         master.Initiator = new AuthenticatedSubject("https://idp", "person");
+        master.StartClientId = "client-a";
         master.ExternalReference = "ticket-1";
         master.Withdrawal = new ProcessWithdrawal(actor.Identity, actor.UserId, DateTimeOffset.UtcNow);
         master.EventGroupId = Guid.NewGuid();
