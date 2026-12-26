@@ -24,7 +24,8 @@ public partial class BpmnBusinessLogic(
     ILogger<BpmnBusinessLogic>? logger = null,
     UserTaskDeadlinePolicy? userTaskDeadlinePolicy = null,
     IAiSecretStore? aiSecretStore = null,
-    AiToolRegistry? aiToolRegistry = null)
+    AiToolRegistry? aiToolRegistry = null,
+    Microsoft.Extensions.Options.IOptions<InstanceMigrationOptions>? migrationOptions = null)
 {
     private readonly UserTaskDeadlinePolicy _userTaskDeadlinePolicy =
         userTaskDeadlinePolicy ?? UserTaskDeadlinePolicy.Default;

@@ -38,6 +38,8 @@ public enum InstanceMigrationRequestStatus
 /// <summary>Stabile Codes, die nicht aus der Engine stammen, sondern an dieser Schicht entstehen.</summary>
 public static class InstanceMigrationCodes
 {
+    public const string StartClientBlocked = "StartClientBlocked";
+
     /// <summary>Die Instanz laeuft bereits auf der deployten Version.</summary>
     public const string AlreadyOnTargetVersion = "AlreadyOnTargetVersion";
 

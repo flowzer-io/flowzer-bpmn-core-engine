@@ -108,6 +108,10 @@ builder.Services.AddScoped<FormCompatibilityService>();
 builder.Services.AddScoped<FormSectionAuthoringService>();
 builder.Services.AddSingleton<DefinitionBusinessLogic>();
 builder.Services.AddSingleton<FolderBusinessLogic>();
+builder.Services.AddOptions<InstanceMigrationOptions>()
+    .Bind(builder.Configuration.GetSection(InstanceMigrationOptions.SectionName))
+    .Validate(options => options.IsValid(), "InstanceMigration:BlockedStartClientIds configuration is invalid.")
+    .ValidateOnStart();
 builder.Services.AddSingleton<BpmnBusinessLogic>();
 builder.Services.AddScoped<UserTaskCompletionService>();
 builder.Services.AddScoped<UserTaskDraftService>();

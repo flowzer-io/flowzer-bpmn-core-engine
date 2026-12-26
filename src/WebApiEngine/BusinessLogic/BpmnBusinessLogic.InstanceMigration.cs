@@ -426,12 +426,20 @@ public partial class BpmnBusinessLogic
     /// Der Befund zu einer Instanz samt allem, was die Ablage dazu beitragen muss. Wird vor
     /// jedem Schreibvorgang ermittelt, damit eine Instanz entweder ganz oder gar nicht umzieht.
     /// </summary>
-    private static async Task<InstanceEvaluation> EvaluateInstance(
+    private async Task<InstanceEvaluation> EvaluateInstance(
         ITransactionalStorage storage,
         ResolvedMigration resolved,
         ProcessInstanceInfo instance)
     {
         var evaluation = EvaluatePlan(resolved, instance);
+        if (migrationOptions?.Value.BlockedStartClientIds is { Length: > 0 } blocked
+            && instance.Tokens.Any(token => token.ParentTokenId is null && token.StartClientId is { } clientId
+                && blocked.Contains(clientId, StringComparer.Ordinal)))
+        {
+            var finding = new InstanceMigrationFinding(InstanceMigrationCodes.StartClientBlocked, null,
+                "Migration is blocked for the client that started this instance.");
+            evaluation = evaluation with { Migratable = false, Problems = [.. evaluation.Problems, finding] };
+        }
         if (await DraftStorageProblem(storage, instance) is not { } problem) return evaluation;
         return evaluation with { Migratable = false, Problems = [.. evaluation.Problems, problem] };
     }

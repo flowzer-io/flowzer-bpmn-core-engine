@@ -21,6 +21,79 @@ public sealed class InstanceMigrationIntegrationTest
 {
     private const string OtherWorkflowId = "Definitions_Migration_Other";
 
+    // Testzweck: Nur das verifizierte azp sperrt in beiden Prüfungen; andere und alte
+    // Instanzen desselben Stapels wechseln die Fassung und behalten ihre Herkunft.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Migration_ShouldRespectVerifiedStartClientOnly(bool configured)
+    {
+        using var context = new AuthenticatedWorkflowTestContext(configured
+            ? new Dictionary<string, string> { ["InstanceMigration:BlockedStartClientIds:0"] = "client-a" }
+            : null);
+        var provider = new FileSystemTransactionalStorageProvider();
+        var engine = context.Services.GetRequiredService<BpmnBusinessLogic>();
+        var source = await InstanceMigrationScenarios.DeployAsync(provider, engine, new Model.Version(1, 0),
+            InstanceMigrationScenarios.Xml(InstanceMigrationScenarios.FirstForm, withApprove: false));
+
+        async Task<Guid> Start(string? clientId)
+        {
+            using var client = context.CreateClient(authorizedClientId: clientId);
+            using var response = await client.PostAsJsonAsync(
+                $"/definition/meta/{InstanceMigrationScenarios.MetaDefinitionId}/instance",
+                new { externalReference = "client-a", variables = new { path = "left", azp = "client-a" } });
+            response.EnsureSuccessStatusCode();
+            (await response.Content.ReadAsStringAsync()).Should().NotContainEquivalentOf("startClientId");
+            return (await response.Content.ReadFromJsonAsync<ApiStatusResult<ProcessInstanceInfoDto>>())!.Result!.InstanceId;
+        }
+
+        var first = await Start("client-a");
+        var other = await Start("Client-a");
+        var legacy = await Start(null);
+        Guid[] ids = [first, other, legacy];
+        var target = await InstanceMigrationScenarios.DeployAsync(provider, engine, new Model.Version(2, 0),
+            InstanceMigrationScenarios.Xml(InstanceMigrationScenarios.FirstForm, withApprove: true));
+        var preview = await engine.PreviewInstanceMigration(ids);
+        var result = await engine.MigrateInstances(ids, target.Id, Guid.NewGuid());
+        foreach (var id in ids)
+        {
+            var blocked = configured && id == first;
+            var check = preview.Instances.Single(item => item.InstanceId == id);
+            var outcome = result.Instances.Single(item => item.InstanceId == id);
+            check.Migratable.Should().Be(!blocked);
+            outcome.Migrated.Should().Be(!blocked);
+            if (blocked)
+            {
+                check.Problems.Should().ContainSingle().Which.Code.Should().Be("StartClientBlocked");
+                outcome.Problems.Should().Equal(check.Problems);
+            }
+            var stored = await InstanceMigrationScenarios.InstanceAsync(provider, id);
+            stored.DefinitionId.Should().Be(blocked ? source.Id : target.Id);
+            var master = stored.Tokens.Single(token => token.ParentTokenId is null);
+            master.StartClientId.Should().Be(id == legacy ? null : id == first ? "client-a" : "Client-a");
+            if (id == legacy)
+            {
+                var file = Directory.GetFiles(context.Storage.GetBasePath("FileStorage/Instances"),
+                    $"instance_*_{id}.json").Single();
+                (await File.ReadAllTextAsync(file)).Should().NotContain("StartClientId");
+            }
+        }
+    }
+
+    // Testzweck: Ungültige Sperrlisten verhindern schon den Anwendungsstart.
+    [TestCase("")]
+    [TestCase(" ")]
+    [TestCase("long")]
+    [TestCase("client-a")]
+    public void Migration_ShouldValidateBlockedClientsAtStartup(string entry)
+    {
+        using var context = new AuthenticatedWorkflowTestContext(new Dictionary<string, string>
+        {
+            ["InstanceMigration:BlockedStartClientIds:0"] = "client-a",
+            ["InstanceMigration:BlockedStartClientIds:1"] = entry == "long" ? new string('x', 257) : entry
+        });
+        Assert.Throws<Microsoft.Extensions.Options.OptionsValidationException>(() => _ = context.Services);
+    }
+
     // Testzweck: Der vollstaendige Weg ueber HTTP — uebernommene Aufgabe bleibt uebernommen,
     // Formular und Diagramm kommen aus der Zielversion, der Verlauf bleibt vollstaendig, und
     // die Instanz folgt danach dem neuen Modell.

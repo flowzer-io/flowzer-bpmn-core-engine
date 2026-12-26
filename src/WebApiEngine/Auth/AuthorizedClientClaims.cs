@@ -14,9 +14,12 @@ internal static class AuthorizedClientClaims
         if (user?.Identity?.IsAuthenticated != true) return null;
         var clients = user.FindAll("azp").Take(2).ToArray();
         if (clients.Length == 0) return null; // Altprovider/Dev ohne OIDC-azp bleiben kompatibel.
-        if (clients.Length != 1 || clients[0].Value.Length is < 1 or > 256
-            || clients[0].Value.Any(character => char.IsControl(character) || char.IsWhiteSpace(character)))
+        if (clients.Length != 1 || !IsValidClientId(clients[0].Value))
             throw new UnauthorizedAccessException("An unambiguous authenticated client is required.");
         return clients[0].Value;
     }
+
+    internal static bool IsValidClientId(string? value) =>
+        value is { Length: >= 1 and <= 256 }
+        && !value.Any(character => char.IsControl(character) || char.IsWhiteSpace(character));
 }
