@@ -48,18 +48,15 @@ public sealed class FlowzerRequestDiagnosticsMiddleware(
             return;
         }
 
-        if (context.Features.Get<IExceptionHandlerFeature>() is { } handled
-            && ApiExceptionHandlingExtensions.IsExpectedRejection(handled.Error))
-        {
-            var route = (handled.Endpoint as RouteEndpoint)?.RoutePattern.RawText ?? "unmatched";
-            logger.LogInformation("Handled route {RouteName} with status {StatusCode} and error code {ErrorCode}.",
-                route, statusCode, GetErrorCode(handled.Error));
-            return;
-        }
+        // Nur bei erwarteten Ablehnungen gesetzt. Bei mehreren Feldfehlern steht hier der erste Code.
+        var errorCode = context.Features.Get<IExceptionHandlerFeature>() is { } handled
+                        && ApiExceptionHandlingExtensions.IsExpectedRejection(handled.Error)
+            ? GetErrorCode(handled.Error)
+            : null;
 
         var logLevel = statusCode >= StatusCodes.Status500InternalServerError
             ? LogLevel.Error
-            : statusCode >= StatusCodes.Status400BadRequest || stopwatch.Elapsed >= TimeSpan.FromSeconds(1)
+            : (statusCode >= StatusCodes.Status400BadRequest && errorCode is null) || stopwatch.Elapsed >= TimeSpan.FromSeconds(1)
                 ? LogLevel.Warning
                 : LogLevel.Information;
 
@@ -68,13 +65,14 @@ public sealed class FlowzerRequestDiagnosticsMiddleware(
 
         logger.Log(
             logLevel,
-            "Handled route {RouteName} with status {StatusCode} in {DurationMs:0.0} ms (RequestId: {RequestId}, ActivityTraceId: {ActivityTraceId}, ActivitySpanId: {ActivitySpanId}).",
+            "Handled route {RouteName} with status {StatusCode} in {DurationMs:0.0} ms (RequestId: {RequestId}, ActivityTraceId: {ActivityTraceId}, ActivitySpanId: {ActivitySpanId}, ErrorCode: {ErrorCode}).",
             routeName,
             statusCode,
             stopwatch.Elapsed.TotalMilliseconds,
             context.TraceIdentifier,
             activityTraceId,
-            activitySpanId);
+            activitySpanId,
+            errorCode ?? "-");
     }
 
     private static string GetErrorCode(Exception error)

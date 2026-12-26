@@ -317,10 +317,12 @@ public static class ApiExceptionHandlingExtensions
 
     /// <summary>
     /// Erwartete fachliche Ablehnung mit eigenem Ausnahmetyp. Allgemeine .NET-Ausnahmen wie ArgumentException
-    /// können auch Programmierfehler sein und behalten deshalb trotz 4xx ihre volle Diagnose.
+    /// können auch Programmierfehler sein und behalten deshalb trotz 4xx ihre volle Diagnose. Dasselbe gilt für
+    /// FlowzerRuntimeException, hinter der auch ein unerwarteter Engine-Zustand stehen kann.
     /// </summary>
     internal static bool IsExpectedRejection(Exception exception) =>
         MapStatusCode(exception) is >= 400 and < 500
+        && exception is not FlowzerRuntimeException
         && exception.GetType().Namespace?.StartsWith("System", StringComparison.Ordinal) != true;
 
     private static int MapStatusCode(Exception exception)

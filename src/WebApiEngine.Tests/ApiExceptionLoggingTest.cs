@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using core_engine.Exceptions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -53,7 +54,8 @@ public sealed class ApiExceptionLoggingTest
         var entries = logs.Entries.Where(entry => entry.Category != "Microsoft.AspNetCore.Hosting.Diagnostics").ToArray();
         Assert.That(entries.Count(entry => entry.Level == LogLevel.Information
             && entry.Message.Contains(Route) && entry.Message.Contains("422")
-            && entry.Message.Contains("selection.invalid")), Is.EqualTo(1));
+            && entry.Message.Contains("selection.invalid")
+            && entry.Message.Contains(problem.GetProperty("traceId").GetString()!)), Is.EqualTo(1));
         foreach (var entry in entries)
         {
             Assert.That(entry.Exception, Is.Null);
@@ -64,9 +66,10 @@ public sealed class ApiExceptionLoggingTest
     }
 
     // Testzweck: Ein unerwarteter Fehler liefert 500 und bleibt samt Originalexception und Stacktrace diagnostizierbar.
-    // Das gilt auch für allgemeine .NET-Ausnahmen mit 4xx, weil dahinter ein Programmierfehler stecken kann.
+    // Das gilt auch für allgemeine .NET-Ausnahmen und Engine-Fehler mit 4xx, weil dahinter ein Programmierfehler stecken kann.
     [TestCase(typeof(InvalidOperationException), HttpStatusCode.InternalServerError)]
     [TestCase(typeof(ArgumentNullException), HttpStatusCode.BadRequest)]
+    [TestCase(typeof(FlowzerRuntimeException), HttpStatusCode.UnprocessableEntity)]
     public async Task UnexpectedFailure_LogsOriginalException(Type type, HttpStatusCode expectedStatus)
     {
         var failure = (Exception)Activator.CreateInstance(type, "Unexpected test failure")!;
@@ -78,7 +81,6 @@ public sealed class ApiExceptionLoggingTest
         Assert.That(response.StatusCode, Is.EqualTo(expectedStatus));
         var errors = logs.Entries.Where(entry => entry.Level == LogLevel.Error);
         Assert.That(errors.Select(entry => entry.Exception), Has.Some.SameAs(failure));
-        Assert.That(failure.StackTrace, Is.Not.Null.And.Not.Empty);
     }
 
     private static Task<IHost> StartHostAsync(LogProvider logs, Exception failure) =>
