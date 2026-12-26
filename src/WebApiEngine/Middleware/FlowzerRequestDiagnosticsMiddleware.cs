@@ -1,5 +1,9 @@
 using System.Diagnostics;
+using core_engine.Exceptions;
+using Microsoft.AspNetCore.Diagnostics;
+using WebApiEngine.BusinessLogic;
 using WebApiEngine.Diagnostics;
+using WebApiEngine.Forms;
 
 namespace WebApiEngine.Middleware;
 
@@ -44,9 +48,15 @@ public sealed class FlowzerRequestDiagnosticsMiddleware(
             return;
         }
 
+        // Nur bei erwarteten Ablehnungen gesetzt. Bei mehreren Feldfehlern steht hier der erste Code.
+        var errorCode = context.Features.Get<IExceptionHandlerFeature>() is { } handled
+                        && ApiExceptionHandlingExtensions.IsExpectedRejection(handled.Error)
+            ? GetErrorCode(handled.Error)
+            : null;
+
         var logLevel = statusCode >= StatusCodes.Status500InternalServerError
             ? LogLevel.Error
-            : statusCode >= StatusCodes.Status400BadRequest || stopwatch.Elapsed >= TimeSpan.FromSeconds(1)
+            : (statusCode >= StatusCodes.Status400BadRequest && errorCode is null) || stopwatch.Elapsed >= TimeSpan.FromSeconds(1)
                 ? LogLevel.Warning
                 : LogLevel.Information;
 
@@ -55,13 +65,26 @@ public sealed class FlowzerRequestDiagnosticsMiddleware(
 
         logger.Log(
             logLevel,
-            "Handled route {RouteName} with status {StatusCode} in {DurationMs:0.0} ms (RequestId: {RequestId}, ActivityTraceId: {ActivityTraceId}, ActivitySpanId: {ActivitySpanId}).",
+            "Handled route {RouteName} with status {StatusCode} in {DurationMs:0.0} ms (RequestId: {RequestId}, ActivityTraceId: {ActivityTraceId}, ActivitySpanId: {ActivitySpanId}, ErrorCode: {ErrorCode}).",
             routeName,
             statusCode,
             stopwatch.Elapsed.TotalMilliseconds,
             context.TraceIdentifier,
             activityTraceId,
-            activitySpanId);
+            activitySpanId,
+            errorCode ?? "-");
+    }
+
+    private static string GetErrorCode(Exception error)
+    {
+        var code = error switch
+        {
+            FormSubmissionException form => form.Errors.Values.SelectMany(codes => codes).FirstOrDefault(),
+            FormPublicationValidationException { InnerException: FormContractException contract } => contract.Code,
+            BpmnCapabilityValidationException capability => capability.Code,
+            _ => null
+        };
+        return string.IsNullOrWhiteSpace(code) ? error.GetType().Name : code;
     }
 
     private static bool ShouldLog(string path, string method, int statusCode, TimeSpan duration)

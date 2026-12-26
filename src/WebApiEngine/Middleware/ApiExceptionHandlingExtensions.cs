@@ -20,9 +20,10 @@ public static class ApiExceptionHandlingExtensions
     /// </summary>
     public static IApplicationBuilder UseFlowzerApiExceptionHandling(this IApplicationBuilder app)
     {
-        return app.UseExceptionHandler(exceptionHandlerApp =>
+        return app.UseExceptionHandler(new ExceptionHandlerOptions
         {
-            exceptionHandlerApp.Run(async context =>
+            SuppressDiagnosticsCallback = diagnostics => IsExpectedRejection(diagnostics.Exception),
+            ExceptionHandler = async context =>
             {
                 var exception = context.Features.Get<IExceptionHandlerPathFeature>()?.Error;
                 if (exception is null)
@@ -310,9 +311,19 @@ public static class ApiExceptionHandlingExtensions
                 };
 
                 await context.Response.WriteAsJsonAsync(payload);
-            });
+            }
         });
     }
+
+    /// <summary>
+    /// Erwartete fachliche Ablehnung mit eigenem Ausnahmetyp. Allgemeine .NET-Ausnahmen wie ArgumentException
+    /// können auch Programmierfehler sein und behalten deshalb trotz 4xx ihre volle Diagnose. Dasselbe gilt für
+    /// FlowzerRuntimeException, hinter der auch ein unerwarteter Engine-Zustand stehen kann.
+    /// </summary>
+    internal static bool IsExpectedRejection(Exception exception) =>
+        MapStatusCode(exception) is >= 400 and < 500
+        && exception is not FlowzerRuntimeException
+        && exception.GetType().Namespace?.StartsWith("System", StringComparison.Ordinal) != true;
 
     private static int MapStatusCode(Exception exception)
     {
