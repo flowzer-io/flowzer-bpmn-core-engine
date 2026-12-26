@@ -20,9 +20,10 @@ public static class ApiExceptionHandlingExtensions
     /// </summary>
     public static IApplicationBuilder UseFlowzerApiExceptionHandling(this IApplicationBuilder app)
     {
-        return app.UseExceptionHandler(exceptionHandlerApp =>
+        return app.UseExceptionHandler(new ExceptionHandlerOptions
         {
-            exceptionHandlerApp.Run(async context =>
+            SuppressDiagnosticsCallback = diagnostics => diagnostics.HttpContext.Response.StatusCode is >= 400 and < 500,
+            ExceptionHandler = async context =>
             {
                 var exception = context.Features.Get<IExceptionHandlerPathFeature>()?.Error;
                 if (exception is null)
@@ -310,7 +311,7 @@ public static class ApiExceptionHandlingExtensions
                 };
 
                 await context.Response.WriteAsJsonAsync(payload);
-            });
+            }
         });
     }
 

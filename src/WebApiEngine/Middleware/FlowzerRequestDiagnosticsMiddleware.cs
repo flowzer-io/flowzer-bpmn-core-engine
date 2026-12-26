@@ -1,5 +1,9 @@
 using System.Diagnostics;
+using core_engine.Exceptions;
+using Microsoft.AspNetCore.Diagnostics;
+using WebApiEngine.BusinessLogic;
 using WebApiEngine.Diagnostics;
+using WebApiEngine.Forms;
 
 namespace WebApiEngine.Middleware;
 
@@ -44,6 +48,14 @@ public sealed class FlowzerRequestDiagnosticsMiddleware(
             return;
         }
 
+        if (statusCode is >= 400 and < 500 && context.Features.Get<IExceptionHandlerFeature>() is { } handled)
+        {
+            var route = (handled.Endpoint as RouteEndpoint)?.RoutePattern.RawText ?? "unmatched";
+            logger.LogInformation("Handled route {RouteName} with status {StatusCode} and error code {ErrorCode}.",
+                route, statusCode, GetErrorCode(handled.Error));
+            return;
+        }
+
         var logLevel = statusCode >= StatusCodes.Status500InternalServerError
             ? LogLevel.Error
             : statusCode >= StatusCodes.Status400BadRequest || stopwatch.Elapsed >= TimeSpan.FromSeconds(1)
@@ -62,6 +74,18 @@ public sealed class FlowzerRequestDiagnosticsMiddleware(
             context.TraceIdentifier,
             activityTraceId,
             activitySpanId);
+    }
+
+    private static string GetErrorCode(Exception error)
+    {
+        var code = error switch
+        {
+            FormSubmissionException form => form.Errors.Values.SelectMany(codes => codes).FirstOrDefault(),
+            FormPublicationValidationException { InnerException: FormContractException contract } => contract.Code,
+            BpmnCapabilityValidationException capability => capability.Code,
+            _ => null
+        };
+        return string.IsNullOrWhiteSpace(code) ? error.GetType().Name : code;
     }
 
     private static bool ShouldLog(string path, string method, int statusCode, TimeSpan duration)
