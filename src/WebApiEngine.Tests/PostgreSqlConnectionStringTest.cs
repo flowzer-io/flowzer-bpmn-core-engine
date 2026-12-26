@@ -13,12 +13,15 @@ public class PostgreSqlConnectionStringTest
     private const string FragmentMarker = "fragmentmarker";
     private const string InvalidKeyword = "Host=fixture.invalid;Password=synthetic;" + FragmentMarker + "=y";
     private const string InvalidPort = Valid + ";Port=notNumeric";
+    private const string InvalidHostPort = "Host=fixture.invalid:notNumeric;Password=synthetic";
 
     // Testzweck: Die API weist beide fehlerhaften Verbindungen vor dem Poolaufbau wertfrei zurück.
     [TestCase(InvalidKeyword, null)]
     [TestCase(InvalidPort, null)]
     [TestCase(Valid, InvalidKeyword)]
     [TestCase(Valid, InvalidPort)]
+    [TestCase(InvalidHostPort, null)]
+    [TestCase(Valid, InvalidHostPort)]
     public void Registration_ShouldRejectInvalidSettings(string runtime, string? migration)
     {
         var configuration = Configure(runtime, migration);
@@ -30,6 +33,7 @@ public class PostgreSqlConnectionStringTest
     // Testzweck: Auch direkte Migration und Statusabfrage der Readiness-Probe geben keine Parserdetails weiter.
     [TestCase(InvalidKeyword)]
     [TestCase(InvalidPort)]
+    [TestCase(InvalidHostPort)]
     public void Migrator_ShouldRejectInvalidSettings(string value)
     {
         AssertSafe(Assert.CatchAsync(() => PostgreSqlMigrator.ApplyAsync(value, "flowzer"))!);
@@ -39,6 +43,7 @@ public class PostgreSqlConnectionStringTest
     // Testzweck: Konfigurationsbericht und Migrationslog enthalten auch bei separater Verbindung keine Eingabewerte.
     [TestCase(InvalidKeyword)]
     [TestCase(InvalidPort)]
+    [TestCase(InvalidHostPort)]
     public async Task Commands_ShouldReportOnlyTheInvalidSetting(string value)
     {
         var configuration = Configure(Valid, value);

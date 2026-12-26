@@ -33,9 +33,12 @@ public sealed class PostgreSqlStorageOptions
     {
         try
         {
-            return new NpgsqlConnectionStringBuilder(connectionString);
+            var settings = new NpgsqlConnectionStringBuilder(connectionString);
+            // Manche Werte prüft Npgsql erst beim Anlegen der Datenquelle; eine Verbindung entsteht dabei nicht.
+            using var probe = NpgsqlDataSource.Create(settings.ConnectionString);
+            return settings;
         }
-        catch (Exception exception) when (exception is ArgumentException or FormatException)
+        catch (Exception)
         {
             // Auch innere Parserfehler können Teile der Verbindungszeichenfolge enthalten.
             var setting = forMigration ? nameof(MigrationConnectionString) : nameof(ConnectionString);
