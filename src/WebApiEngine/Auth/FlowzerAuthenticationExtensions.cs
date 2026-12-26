@@ -175,6 +175,9 @@ public static class FlowzerAuthenticationExtensions
         // Claims bleiben unter ihren Originalnamen (`sub`, `oid`), damit der
         // Benutzerkontext sie so liest, wie es in OPERATIONS.md dokumentiert ist.
         jwt.MapInboundClaims = false;
+
+        // Wie in BffAccessTokenClaimsValidator; der Standard der Bibliothek waeren fuenf Minuten.
+        jwt.TokenValidationParameters.ClockSkew = TimeSpan.FromMinutes(1);
     }
 
     /// <summary>
