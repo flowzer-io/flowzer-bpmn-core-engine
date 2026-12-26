@@ -146,7 +146,7 @@ Je Instanz kommen zu den Befunden der Engine diese Codes hinzu:
 | `UserTaskFormChanged` | Hinweis | Die Aufgabe trägt in der Zielversion ein anderes Formular. |
 | `UserTaskDraftDiscarded` | Hinweis | Wegen des anderen Formulars wird mindestens ein privater Entwurf verworfen. |
 | `ServiceTaskJobInProgress` | Hinweis | Ein Worker arbeitet gerade an einem Auftrag dieser Instanz. |
-| `TimerRecalculated` | Hinweis | Am genannten Knoten hängt in der Zielversion ein Timer (Catch-Event oder Boundary-Timer). |
+| `TimerRecalculated` | Hinweis | Timer der Zielversion (Catch-Event, Boundary-Timer oder Timer-Start eines Ereignis-Teilprozesses). Ein Timer-Start rechnet ab dem Zeitstempel des Prozess-Tokens und kann sofort fällig sein. |
 
 ## Grenzen
 
