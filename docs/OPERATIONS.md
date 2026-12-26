@@ -306,7 +306,7 @@ bleibt ein spaeterer Event-/Delta-Abgleich sinnvoll.
 Eine Deaktivierung in Keycloak entfernt die Person nach dem nächsten erfolgreichen Lauf aus
 Auswahl und Suche, entzieht **ohne Installations-Scope** aber keinen Zugang: Ein bereits ausgestelltes Access-Token bleibt
 bis zu seinem Ablauf gültig, bei Bearer-Aufrufen zusätzlich um die Uhrentoleranz der
-JWT-Prüfung (Bibliotheksstandard fünf Minuten, nicht angepasst). Die Grenze ist durch die
+JWT-Prüfung von einer Minute, also höchstens bis „Ablauf plus eine Minute“. Die Grenze ist durch die
 Abnahme in [docs/acceptance/auth.md](acceptance/auth.md) belegt.
 
 ### Optionaler Gruppen-Scope einer Installation

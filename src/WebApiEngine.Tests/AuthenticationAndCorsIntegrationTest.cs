@@ -145,6 +145,21 @@ public class AuthenticationAndCorsIntegrationTest
         storage.LastRequestedUserTaskUserId.Should().Be(userId);
     }
 
+    // Testzweck: Nach dem Ablauf gilt ein Bearer nur noch innerhalb der Uhrentoleranz von einer Minute.
+    [TestCase(-30, HttpStatusCode.OK)]
+    [TestCase(-120, HttpStatusCode.Unauthorized)]
+    public async Task ProtectedEndpoints_ShouldAcceptExpiredToken_OnlyWithinClockSkew(int expiresInSeconds, HttpStatusCode expected)
+    {
+        await using var factory = CreateJwtFactory(new TestStorage());
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", CreateToken(
+            [new Claim("sub", Guid.NewGuid().ToString())], expires: DateTime.UtcNow.AddSeconds(expiresInSeconds)));
+
+        var response = await client.GetAsync("/usertask");
+
+        response.StatusCode.Should().Be(expected);
+    }
+
     // Testzweck: Ein Token eines fremden Issuers oder mit falscher Audience wird abgelehnt.
     [Test]
     public async Task ProtectedEndpoints_ShouldReturnUnauthorized_WhenTokenIssuerOrAudienceDoesNotMatch()
@@ -1060,14 +1075,17 @@ public class AuthenticationAndCorsIntegrationTest
         return CreateToken([new Claim("sub", userId.ToString())], issuer, audience);
     }
 
-    private static string CreateToken(Claim[] claims, string issuer = Issuer, string audience = Audience)
+    private static string CreateToken(
+        Claim[] claims, string issuer = Issuer, string audience = Audience, DateTime? expires = null)
     {
         var handler = new JsonWebTokenHandler();
         return handler.CreateToken(new SecurityTokenDescriptor
         {
             Issuer = issuer,
             Audience = audience,
-            Expires = DateTime.UtcNow.AddMinutes(5),
+            // Fester Beginn, damit auch abgelaufene Token einen gueltigen Zeitraum haben.
+            NotBefore = DateTime.UtcNow.AddMinutes(-10),
+            Expires = expires ?? DateTime.UtcNow.AddMinutes(5),
             SigningCredentials = new SigningCredentials(SigningKey, SecurityAlgorithms.HmacSha256),
             Subject = new ClaimsIdentity(claims)
         });

@@ -170,6 +170,7 @@ bei einem Abbruch nicht; die Compose-Logs liegen trotzdem vor.
    Uhrentoleranz, also gilt vermutlich der Standard von 5 Minuten. Beobachtet (nicht
    zugesichert): Der Bearer der deaktivierten Person wurde 2 s nach `exp` noch mit 200
    beantwortet. Die BFF-Prüfung selbst verwendet 1 Minute.
+   Seit Issue #356 gilt auch für Bearer 1 Minute, also höchstens „Ablauf plus eine Minute“.
 6. **Fehlerbild bei abgelehnter Autorisierung:** Scheitert der PAR-Aufruf an Keycloak, liefert
    `/bff/login` 500 mit generischer Meldung; die Ursache steht nur im API- und Keycloak-Log.
 7. **Npgsql-Hinweis:** `--migrate` und `--check-config` schreiben „Cannot load library
@@ -187,7 +188,7 @@ Keiner dieser Punkte ließ einen Testfall scheitern; es gibt keine `test.fixme`-
 - **Verzeichnis-Deaktivierung entzieht keinen Zugang.** Sie entfernt die Person aus Auswahl
   und Suche. Den Zugang beendet erst Keycloak: kein neues Token, BFF-Sitzung endet beim
   nächsten Refresh.
-- **Bearer gelten bis zum Ablauf**, beobachtet auch kurz darüber hinaus (Uhrentoleranz, siehe
+- **Bearer gelten bis zum Ablauf**, zuzüglich einer Minute Uhrentoleranz (siehe
   Beobachtung 5). Introspection oder Backchannel-Widerruf gibt es nicht.
 - **Logout nur mit Schalter beim Identity Provider.** Mit
   `Authentication__Bff__ProviderLogout=true` beendet die Abmeldung auch die Keycloak-SSO-Sitzung
