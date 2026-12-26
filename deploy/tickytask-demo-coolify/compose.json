@@ -31,7 +31,7 @@
       }
     },
     "migrate": {
-      "image": "ghcr.io/flowzer-io/flowzer-api@sha256:3f576398466f7f9fa3eab4ab8e2aa469c87af58e77b6d4b22714a96eab25660d",
+      "image": "ghcr.io/flowzer-io/flowzer-api@sha256:a033b6f2a04577dbd3ea3162f95f5872f5cff92d46f068764beba1e7b0a7da43",
       "init": true,
       "restart": "no",
       "profiles": [
@@ -62,7 +62,7 @@
       }
     },
     "api": {
-      "image": "ghcr.io/flowzer-io/flowzer-api@sha256:3f576398466f7f9fa3eab4ab8e2aa469c87af58e77b6d4b22714a96eab25660d",
+      "image": "ghcr.io/flowzer-io/flowzer-api@sha256:a033b6f2a04577dbd3ea3162f95f5872f5cff92d46f068764beba1e7b0a7da43",
       "init": true,
       "restart": "unless-stopped",
       "mem_limit": "768m",
@@ -138,7 +138,7 @@
       }
     },
     "console": {
-      "image": "ghcr.io/flowzer-io/flowzer-console@sha256:eb88eecc4b125c37a2ef054ba90a958fd701fbf5e101d7a73953537f3b2da931",
+      "image": "ghcr.io/flowzer-io/flowzer-console@sha256:f44a777f781a5a24108bc5fe0fd0bef2dfbb8f530dd915322aea2ce04ff16879",
       "restart": "unless-stopped",
       "mem_limit": "128m",
       "cpus": 0.25,

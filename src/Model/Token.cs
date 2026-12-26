@@ -65,6 +65,11 @@ public class Token
     /// </summary>
     public AuthenticatedSubject? Initiator { get; set; }
 
+    /// <summary>Nur am Master: verifizierter OIDC-Client des Starts, kein Berechtigungsnachweis.</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? StartClientId { get; set; }
+
     /// <summary>
     /// Nur am Master: optionale, nicht autorisierende externe Herkunftsreferenz
     /// des direkten Starts. Nicht Teil der Formularvariablen oder gewöhnlichen DTOs.

@@ -167,6 +167,20 @@ public class MultiInstanceTest
         instance.ProcessInstanceState.Should().Be(ProcessInstanceState.Completed);
     }
 
+    // Testzweck: Nur die innere Aufgabe läuft je Element, nicht der umgebende Teilprozess.
+    [Test]
+    public async System.Threading.Tasks.Task SubProcess_ShouldNotRepeatItsInnerLoop()
+    {
+        var content = SubProcessContent("").Replace("</bpmn:userTask>", """
+            <bpmn:multiInstanceLoopCharacteristics>
+              <bpmn:extensionElements><zeebe:loopCharacteristics inputCollection="=liste" inputElement="item" /></bpmn:extensionElements>
+            </bpmn:multiInstanceLoopCharacteristics></bpmn:userTask>
+            """);
+        var instance = await Start("subProcess", content, "[1,2,3]", false, repeat: false);
+
+        instance.GetActiveUserTasks().Should().HaveCount(3);
+    }
+
     private static string SubProcessContent(string extension) => extension + """
         <bpmn:startEvent id="SS"><bpmn:outgoing>I1</bpmn:outgoing></bpmn:startEvent>
         <bpmn:userTask id="Inner" name="Inner"><bpmn:incoming>I1</bpmn:incoming><bpmn:outgoing>I2</bpmn:outgoing></bpmn:userTask>
@@ -226,15 +240,18 @@ public class MultiInstanceTest
 
     private static async Task<InstanceEngine> Start(
         string element, string content, string list, bool sequential, string attributes = "",
-        string boundary = "", string completion = "", string loop = "")
+        string boundary = "", string completion = "", string loop = "", bool repeat = true)
     {
+        var repetition = repeat ? $"""
+            <bpmn:multiInstanceLoopCharacteristics isSequential="{(sequential ? "true" : "false")}"><bpmn:extensionElements><zeebe:loopCharacteristics inputCollection="=liste" inputElement="item" {loop} /></bpmn:extensionElements>{completion}</bpmn:multiInstanceLoopCharacteristics>
+            """ : "";
         var xml = $"""
             <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" id="Defs" targetNamespace="http://bpmn.io/schema/bpmn">
               <bpmn:message id="Msg" name="Antwort" /><bpmn:signal id="Sig" name="Abbruch" />
               <bpmn:process id="P" isExecutable="true">
                 <bpmn:startEvent id="S"><bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="={list.Replace("\"", "&#34;")}" target="liste" /></zeebe:ioMapping></bpmn:extensionElements><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
                 <bpmn:{element} id="T" name="T" {attributes}>{content}<bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing>
-                  <bpmn:multiInstanceLoopCharacteristics isSequential="{(sequential ? "true" : "false")}"><bpmn:extensionElements><zeebe:loopCharacteristics inputCollection="=liste" inputElement="item" {loop} /></bpmn:extensionElements>{completion}</bpmn:multiInstanceLoopCharacteristics>
+                  {repetition}
                 </bpmn:{element}>{boundary}
                 <bpmn:endEvent id="E"><bpmn:incoming>F2</bpmn:incoming></bpmn:endEvent>
                 <bpmn:sequenceFlow id="F1" sourceRef="S" targetRef="T" /><bpmn:sequenceFlow id="F2" sourceRef="T" targetRef="E" />

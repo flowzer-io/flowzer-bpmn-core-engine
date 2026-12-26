@@ -32,6 +32,28 @@ Instanzeingriff die Instanz innerhalb ihrer Version an eine andere Stelle. Er zi
 dabei zurück und legt am Ziel einen neuen an; die Aufgabe am verlassenen Knoten verschwindet
 also samt Kennung, statt wie hier mitzuziehen.
 
+## Umstellung nach Startclient sperren
+
+`InstanceMigration:BlockedStartClientIds` ist standardmäßig eine leere Liste.
+Beispiel für einen Eintrag als Umgebungsvariable:
+`InstanceMigration__BlockedStartClientIds__0=client-a`. Der Vergleich ist ordinal
+und unterscheidet Groß- und Kleinschreibung. Leere oder doppelte Einträge, mehr als
+256 Zeichen sowie Leerraum oder Steuerzeichen verhindern den Anwendungsstart.
+
+Maßgeblich ist der verifizierte OIDC-Claim `azp` beim direkten Start, nicht der
+Client der umstellenden Person. Der Wert bleibt intern am Master-Token, auch nach
+einer Umstellung. Durch Call Activities gestartete Kinder übernehmen ihn.
+Anfragefelder, Formularvariablen und `externalReference` setzen ihn nicht.
+Die Liste verleiht keine Rechte. Vorschau und Umstellung (erneut in der jeweiligen
+Transaktion) melden `StartClientBlocked` auch bei manueller Knotenzuordnung.
+Andere Instanzen derselben Anfrage werden unabhängig geprüft.
+
+Ohne Angabe entfällt das Feld im gespeicherten Token. Für Altbestand ohne Angabe
+gelten die bisherigen Prüfungen. Die bisherigen JSON-Leser beider Ablagen ignorieren
+unbekannte Felder. Ältere Programmstände prüfen die Sperre jedoch nicht und können
+den Wert beim erneuten Speichern verlieren. Deshalb vor Aktivierung alle schreibenden
+Instanzen der API aktualisieren.
+
 ## Was „deckungsgleich" ausschließt
 
 Die erste Ausbaustufe migriert nur flache Prozesse im Ruhezustand. Nicht migrierbar ist
@@ -146,7 +168,7 @@ Je Instanz kommen zu den Befunden der Engine diese Codes hinzu:
 | `UserTaskFormChanged` | Hinweis | Die Aufgabe trägt in der Zielversion ein anderes Formular. |
 | `UserTaskDraftDiscarded` | Hinweis | Wegen des anderen Formulars wird mindestens ein privater Entwurf verworfen. |
 | `ServiceTaskJobInProgress` | Hinweis | Ein Worker arbeitet gerade an einem Auftrag dieser Instanz. |
-| `TimerRecalculated` | Hinweis | Am genannten Knoten hängt in der Zielversion ein Timer (Catch-Event oder Boundary-Timer). |
+| `TimerRecalculated` | Hinweis | Timer der Zielversion (Catch-Event, Boundary-Timer oder Timer-Start eines Ereignis-Teilprozesses). Ein Timer-Start rechnet ab dem Zeitstempel des Prozess-Tokens und kann sofort fällig sein. |
 
 ## Grenzen
 

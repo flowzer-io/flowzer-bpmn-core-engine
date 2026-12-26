@@ -20,7 +20,8 @@ public static class PostgreSqlMigrator
         var migrations = LoadEmbeddedMigrations();
         var applied = new List<int>();
 
-        await using var connection = new NpgsqlConnection(connectionString);
+        var settings = PostgreSqlStorageOptions.ParseConnectionString(connectionString, forMigration: true);
+        await using var connection = new NpgsqlConnection(settings.ConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
@@ -82,7 +83,8 @@ public static class PostgreSqlMigrator
     {
         var available = AvailableVersions;
 
-        await using var connection = new NpgsqlConnection(connectionString);
+        var settings = PostgreSqlStorageOptions.ParseConnectionString(connectionString);
+        await using var connection = new NpgsqlConnection(settings.ConnectionString);
         await connection.OpenAsync(cancellationToken);
 
         await using (var schemaCommand = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = @schema)", connection))

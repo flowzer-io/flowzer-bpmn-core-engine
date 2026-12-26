@@ -395,6 +395,7 @@ public static class InstanceMigration
             CompletedByUserId = sourceToken.CompletedByUserId,
             CompletedByActor = sourceToken.CompletedByActor,
             Initiator = sourceToken.Initiator,
+            StartClientId = sourceToken.StartClientId,
             ExternalReference = sourceToken.ExternalReference,
             Withdrawal = sourceToken.Withdrawal,
             EventGroupId = sourceToken.EventGroupId,

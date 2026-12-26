@@ -1,3 +1,5 @@
+using Npgsql;
+
 namespace PostgreSqlStorageSystem;
 
 /// <summary>
@@ -27,11 +29,34 @@ public sealed class PostgreSqlStorageOptions
     public string ResolveMigrationConnectionString() =>
         string.IsNullOrWhiteSpace(MigrationConnectionString) ? ConnectionString : MigrationConnectionString;
 
+    public static NpgsqlConnectionStringBuilder ParseConnectionString(string connectionString, bool forMigration = false)
+    {
+        try
+        {
+            var settings = new NpgsqlConnectionStringBuilder(connectionString);
+            // Manche Werte prüft Npgsql erst beim Anlegen der Datenquelle; eine Verbindung entsteht dabei nicht.
+            using var probe = NpgsqlDataSource.Create(settings.ConnectionString);
+            return settings;
+        }
+        catch (Exception)
+        {
+            // Auch innere Parserfehler können Teile der Verbindungszeichenfolge enthalten.
+            var setting = forMigration ? nameof(MigrationConnectionString) : nameof(ConnectionString);
+            throw new InvalidOperationException($"{SectionName}:{setting} is not a valid PostgreSQL connection string.");
+        }
+    }
+
     public void Validate()
     {
         if (string.IsNullOrWhiteSpace(ConnectionString))
         {
             throw new InvalidOperationException("Storage:PostgreSql:ConnectionString must be set when Storage:Provider is 'PostgreSql'.");
+        }
+
+        ParseConnectionString(ConnectionString);
+        if (!string.IsNullOrWhiteSpace(MigrationConnectionString))
+        {
+            ParseConnectionString(MigrationConnectionString, forMigration: true);
         }
 
         if (string.IsNullOrWhiteSpace(Schema)
