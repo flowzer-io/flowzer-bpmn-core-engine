@@ -21,6 +21,32 @@ public sealed class DecisionRuntimeIntegrationTest
     private const string WorkflowId = "workflow-rabatt";
     private const string BoundaryWorkflowId = "workflow-boundary";
 
+    // Testzweck: Nach frühem Abschluss oder Fehler-Boundary entfallen die übrigen Entscheidungen.
+    [TestCase(false, "NachDerEntscheidung")]
+    [TestCase(true, "Nacharbeit")]
+    public async Task ParallelDecisions_ShouldSkipWithdrawnRuns(bool missing, string expectedNode)
+    {
+        DecisionFixtures.RequireFeelEngine();
+        using var context = new AuthenticatedWorkflowTestContext();
+        var provider = new FileSystemTransactionalStorageProvider();
+        var engine = new BpmnBusinessLogic(provider);
+        if (!missing) await DeployDecision(engine, DecisionFixtures.RabattDmn());
+        var workflow = DecisionFixtures.WorkflowMitBoundary(DecisionFixtures.RabattDecisionId,
+            BpmnBusinessLogic.BusinessRuleTaskErrors.DecisionNotFound)
+            .Replace("</bpmn:businessRuleTask>", """
+                <bpmn:multiInstanceLoopCharacteristics>
+                  <bpmn:extensionElements><zeebe:loopCharacteristics inputCollection="=liste" inputElement="item" /></bpmn:extensionElements>
+                  <bpmn:completionCondition>=true</bpmn:completionCondition>
+                </bpmn:multiInstanceLoopCharacteristics></bpmn:businessRuleTask>
+                """);
+        await DeployWorkflow(provider, engine, BoundaryWorkflowId, workflow);
+
+        var instance = await engine.StartProcessInstance(BoundaryWorkflowId,
+            Variables(("jahresumsatz", 120000), ("liste", new[] { 1, 2 })));
+
+        ActiveNodeIds(await InstanceAsync(provider, instance.InstanceId)).Should().BeEquivalentTo([expectedNode]);
+    }
+
     // Testzweck: Die Entscheidung liefert "gold", und das Gateway hinter dem Task waehlt
     // genau deswegen den Goldzweig. Das Ergebnis steht also wirklich im Prozesskontext.
     [Test]

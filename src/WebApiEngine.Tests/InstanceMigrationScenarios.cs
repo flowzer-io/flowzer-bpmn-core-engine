@@ -370,6 +370,28 @@ internal static class InstanceMigrationScenarios
             .Should().BeEquivalentTo(boundaryTimer ? new[] { "Wait", "Review" } : ["Wait"]);
     }
 
+    internal static async Task EventSubProcessTimerNoticeAsync(ITransactionalStorageProvider provider)
+    {
+        var engine = new BpmnBusinessLogic(provider);
+        var source = TimerXml(withBoundaryTimer: false);
+        await DeployAsync(provider, engine, new Model.Version(1, 0), source);
+        var instance = await engine.StartProcessInstance(MetaDefinitionId);
+        var target = source.Replace("</bpmn:process>", """
+            <bpmn:subProcess id="Timeout" triggeredByEvent="true">
+              <bpmn:startEvent id="TimeoutStart" isInterrupting="true">
+                <bpmn:timerEventDefinition><bpmn:timeDuration>PT1M</bpmn:timeDuration></bpmn:timerEventDefinition>
+              </bpmn:startEvent>
+              <bpmn:endEvent id="TimeoutEnd" />
+              <bpmn:sequenceFlow id="TimeoutFlow" sourceRef="TimeoutStart" targetRef="TimeoutEnd" />
+            </bpmn:subProcess></bpmn:process>
+            """);
+        await DeployAsync(provider, engine, new Model.Version(2, 0), target);
+
+        var notices = (await engine.PreviewInstanceMigration([instance.InstanceId])).Instances.Single().Notices;
+        notices.Where(notice => notice.Code == InstanceMigrationCodes.TimerRecalculated)
+            .Select(notice => notice.FlowNodeId).Should().BeEquivalentTo(["Wait", "TimeoutStart"]);
+    }
+
     /// <summary>Eine Instanz, die bereits auf der deployten Version laeuft, ist kein Umzug.</summary>
     internal static async Task AlreadyOnTargetAsync(ITransactionalStorageProvider provider)
     {
