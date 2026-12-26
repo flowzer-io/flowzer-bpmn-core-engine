@@ -61,6 +61,12 @@ public static class FlowzerAuthenticationExtensions
             services.AddSingleton<BffAccessTokenClaimsValidator>();
             services.AddSingleton<IBffSessionRefresher, BffSessionRefresher>();
             services.AddSingleton<BffSessionStore>();
+            // Vor dem OIDC-PostConfigure registrieren, das den HttpClient erstellt.
+            services.PostConfigure<OpenIdConnectOptions>(FlowzerAuthenticationSchemes.OpenIdConnect, oidc =>
+                oidc.BackchannelHttpHandler = new BffAuthorizationErrors.ParHandler(oidc)
+                {
+                    InnerHandler = oidc.BackchannelHttpHandler ?? new HttpClientHandler()
+                });
             services.AddOptions<CookieAuthenticationOptions>(FlowzerAuthenticationSchemes.Cookie)
                 .Configure<BffSessionStore>((cookie, store) => cookie.SessionStore = store);
 
@@ -126,6 +132,8 @@ public static class FlowzerAuthenticationExtensions
 
                     oidc.Events = new OpenIdConnectEvents
                     {
+                        OnMessageReceived = BffAuthorizationErrors.MessageReceived,
+                        OnRemoteFailure = BffAuthorizationErrors.RemoteFailure,
                         OnTokenValidated = async context =>
                         {
                             var validator = context.HttpContext.RequestServices.GetRequiredService<BffAccessTokenClaimsValidator>();
