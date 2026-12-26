@@ -41,6 +41,9 @@ export function SignInGate({ status }: { status: 'unknown' | 'anonymous' | 'sign
         <Button onClick={() => void signIn()} className="w-full justify-center">
           Anmelden
         </Button>
+        <p className="text-muted mt-4 text-sm">
+          Wird die Anmeldung abgelehnt, wenden Sie sich bitte an die Administration.
+        </p>
       </div>
     </div>
   );
