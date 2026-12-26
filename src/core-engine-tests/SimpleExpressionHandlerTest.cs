@@ -98,13 +98,15 @@ public class SimpleExpressionHandlerTest
         }
     }
 
-    // Testzweck: Deckt den Fall „Create Default Should Fallback To Simple Expression Handler When Clear Script Is Unavailable“ ab.
+    // Testzweck: Beim Rückfall bleibt nur der Typ der auslösenden inneren Ausnahme erhalten.
     [Test]
     public void CreateDefault_ShouldFallbackToSimpleExpressionHandler_WhenClearScriptIsUnavailable()
     {
-        var config = FlowzerConfig.CreateDefault(() => throw new DllNotFoundException("ClearScriptV8.linux-x64.so"));
+        var config = FlowzerConfig.CreateDefault(() => throw new InvalidOperationException(
+            "Wrapper", new DllNotFoundException("ClearScriptV8.linux-x64.so")));
 
         config.ExpressionHandler.Should().BeOfType<SimpleExpressionHandler>();
+        config.ExpressionFallbackExceptionType.Should().Be(nameof(DllNotFoundException));
     }
 
     // Testzweck: Deckt den Fall „Create Default Should Keep Custom Expression Handler When Factory Succeeds“ ab.
@@ -116,5 +118,6 @@ public class SimpleExpressionHandlerTest
         var config = FlowzerConfig.CreateDefault(() => expressionHandler);
 
         config.ExpressionHandler.Should().BeSameAs(expressionHandler);
+        config.ExpressionFallbackExceptionType.Should().BeNull();
     }
 }

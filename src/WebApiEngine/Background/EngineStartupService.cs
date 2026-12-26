@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using core_engine;
 using Microsoft.Extensions.Options;
 using WebApiEngine.BusinessLogic;
 
@@ -17,8 +19,20 @@ public sealed class EngineStartupService(
     IOptions<TimerSchedulerOptions> timerSchedulerOptions,
     ILogger<EngineStartupService> logger) : IHostedLifecycleService
 {
+    internal FlowzerConfig? Config { get; init; }
+
     public async Task StartingAsync(CancellationToken cancellationToken)
     {
+        var config = Config ?? FlowzerConfig.Default;
+        if (config.ExpressionFallbackExceptionType is { } exceptionType)
+        {
+            logger.LogWarning(
+                "ClearScript/V8 nicht verfügbar ({ExceptionType}, RID: {RuntimeIdentifier}). " +
+                "Rückfall auf {Handler}. Bedingungen, Zuweisungen und Entscheidungstabellen " +
+                "werden nicht mit FEEL ausgewertet.",
+                exceptionType, RuntimeInformation.RuntimeIdentifier, config.ExpressionHandler.GetType().Name);
+        }
+
         var enabled = timerSchedulerOptions.Value.Enabled;
         logger.LogInformation("Engine-Wiederherstellung startet (Timerautomatik: {Enabled}).", enabled);
 
