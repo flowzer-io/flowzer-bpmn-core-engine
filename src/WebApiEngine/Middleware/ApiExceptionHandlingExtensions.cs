@@ -34,6 +34,24 @@ public static class ApiExceptionHandlingExtensions
                 }
 
                 context.Response.StatusCode = MapStatusCode(exception);
+                if (exception is BffAuthorizationRejectedException rejection)
+                {
+                    context.RequestServices.GetRequiredService<ILogger<Controller.BffController>>()
+                        .LogWarning("BFF authorization rejected: error={error} error_description={error_description}",
+                            rejection.Error, rejection.Description);
+                    var problem = new ApiProblemDetails
+                    {
+                        Status = context.Response.StatusCode,
+                        Title = "Anmeldung abgelehnt",
+                        Detail = rejection.Message,
+                        Type = "about:blank",
+                        Instance = context.Request.Path
+                    };
+                    problem.Extensions["code"] = "bff.authorization-rejected";
+                    problem.Extensions["traceId"] = context.TraceIdentifier;
+                    await context.Response.WriteAsJsonAsync(problem, options: null, contentType: "application/problem+json");
+                    return;
+                }
                 if (exception is WorkflowVersionConflictException)
                 {
                     var problem = new ApiProblemDetails
@@ -300,6 +318,7 @@ public static class ApiExceptionHandlingExtensions
     {
         return exception switch
         {
+            BffAuthorizationRejectedException => StatusCodes.Status502BadGateway,
             BadHttpRequestException badHttpRequest => badHttpRequest.StatusCode,
             DefinitionStorageConflictException or IdempotencyConflictException or WorkflowVersionConflictException or UserTaskDraftConflictException
                 or FormAuthoringConflictException

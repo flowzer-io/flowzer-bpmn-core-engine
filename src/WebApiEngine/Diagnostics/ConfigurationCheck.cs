@@ -539,11 +539,9 @@ public static class ConfigurationCheck
     {
         try
         {
-            var builder = new NpgsqlConnectionStringBuilder(connectionString)
-            {
-                Timeout = (int)ProbeTimeout.TotalSeconds,
-                CommandTimeout = (int)ProbeTimeout.TotalSeconds
-            };
+            var builder = PostgreSqlStorageOptions.ParseConnectionString(connectionString);
+            builder.Timeout = (int)ProbeTimeout.TotalSeconds;
+            builder.CommandTimeout = (int)ProbeTimeout.TotalSeconds;
             description = $"{builder.Host}:{builder.Port}/{builder.Database}";
             probeConnectionString = builder.ConnectionString;
             error = string.Empty;

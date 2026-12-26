@@ -855,7 +855,7 @@ public static class ModelParser
 
     private static LoopCharacteristics? ParseLoopCharacteristics(XElement xmlFlowNode)
     {
-        var loopCharacteristicsXmlNode = xmlFlowNode.Descendants()
+        var loopCharacteristicsXmlNode = xmlFlowNode.Elements()
             .FirstOrDefault(e => e.Name.LocalName == "multiInstanceLoopCharacteristics");
         if (loopCharacteristicsXmlNode is null) return null;
 

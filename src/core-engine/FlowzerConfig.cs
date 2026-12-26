@@ -24,6 +24,9 @@ public class FlowzerConfig
 
     public required IExpressionHandler ExpressionHandler { get; init; }
 
+    /// <summary>Nur beim automatischen Rückfall gesetzt, ohne Meldung oder Dateipfade.</summary>
+    public string? ExpressionFallbackExceptionType { get; private init; }
+
     /// <summary>
     /// Die FEEL-Engine, mit der Entscheidungstabellen gerechnet werden. Sie passt immer zum
     /// konfigurierten <see cref="ExpressionHandler"/>: Derselbe FEEL-Kern, der die Ausdruecke
@@ -63,9 +66,14 @@ public class FlowzerConfig
                 ExpressionHandler = handlerFactory()
             };
         }
-        catch (Exception exception) when (ShouldFallbackToSimpleExpressionHandler(exception))
+        catch (Exception exception) when (
+            EnumerateExceptionChain(exception).FirstOrDefault(IsMissingClearScriptDependency) is { } cause)
         {
-            return CreateForTests();
+            return new FlowzerConfig
+            {
+                ExpressionHandler = new SimpleExpressionHandler(),
+                ExpressionFallbackExceptionType = cause.GetType().Name
+            };
         }
     }
 
@@ -78,11 +86,6 @@ public class FlowzerConfig
         {
             ExpressionHandler = new SimpleExpressionHandler()
         };
-    }
-
-    private static bool ShouldFallbackToSimpleExpressionHandler(Exception exception)
-    {
-        return EnumerateExceptionChain(exception).Any(IsMissingClearScriptDependency);
     }
 
     private static IEnumerable<Exception> EnumerateExceptionChain(Exception exception)
