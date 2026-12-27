@@ -40,6 +40,22 @@ public static class ApiExceptionHandlingExtensions
                     context.RequestServices.GetRequiredService<ILogger<Controller.BffController>>()
                         .LogWarning("BFF authorization rejected: error={error} error_description={error_description}",
                             rejection.Error, rejection.Description);
+                    // Ohne Fetch-Metadaten entscheidet allein die explizite HTML-Anforderung.
+                    if ((!context.Request.Headers.TryGetValue("Sec-Fetch-Mode", out var mode) || mode == "navigate")
+                        && context.Request.GetTypedHeaders().Accept?.Any(value =>
+                            value.MediaType.Equals("text/html", StringComparison.OrdinalIgnoreCase)
+                            && (value.Quality ?? 1) > 0) == true)
+                    {
+                        context.Response.Redirect(rejection.Error switch
+                        {
+                            "access_denied" => "/?signin=denied",
+                            "login_required" or "interaction_required" or "consent_required"
+                                or "account_selection_required" => "/?signin=retry",
+                            _ => "/?signin=rejected"
+                        });
+                        return;
+                    }
+
                     var problem = new ApiProblemDetails
                     {
                         Status = context.Response.StatusCode,

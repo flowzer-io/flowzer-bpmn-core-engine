@@ -171,8 +171,18 @@ bei einem Abbruch nicht; die Compose-Logs liegen trotzdem vor.
    zugesichert): Der Bearer der deaktivierten Person wurde 2 s nach `exp` noch mit 200
    beantwortet. Die BFF-Prüfung selbst verwendet 1 Minute.
    Seit Issue #356 gilt auch für Bearer 1 Minute, also höchstens „Ablauf plus eine Minute“.
-6. **Fehlerbild bei abgelehnter Autorisierung:** Scheitert der PAR-Aufruf an Keycloak, liefert
-   `/bff/login` 500 mit generischer Meldung; die Ursache steht nur im API- und Keycloak-Log.
+6. **Abgelehnte Autorisierung (#355):** Bei der Abnahme lieferte `/bff/login` nach einer
+   PAR-Ablehnung noch 500. Inzwischen erhalten API-Aufrufe bei erkannter Ablehnung im PAR
+   oder nach gültiger Callback-Korrelation 502 `application/problem+json` mit dem Code
+   `bff.authorization-rejected`. Die Weiterleitung (302) setzt explizit akzeptiertes
+   `text/html` voraus. Ist `Sec-Fetch-Mode` vorhanden, muss der Wert `navigate` sein.
+   Bei `access_denied` führt `/?signin=denied` zu einem Hinweis auf Abbruch oder fehlende
+   Erlaubnis ohne Verweis auf die Administration. Verlangt der Anmeldedienst nur eine weitere
+   Eingabe (`login_required`, `interaction_required`, `consent_required`,
+   `account_selection_required`), rät `/?signin=retry` zu einem neuen Versuch. Bei anderen
+   Ablehnungen bleibt es bei `/?signin=rejected`. Die Konsole zeigt den jeweiligen Hinweis nur einmal und entfernt
+   das Kennzeichen aus der Adresse. Eine neue Anmeldung startet erst auf Klick. Anfrage-
+   und Providerwerte werden nicht weitergereicht.
 7. **Npgsql-Hinweis:** `--migrate` und `--check-config` schreiben „Cannot load library
    libgssapi_krb5.so.2“ nach stderr, weil das Runtime-Image die Kerberos-Bibliothek nicht
    enthält. Folgenlos, aber irritierend.

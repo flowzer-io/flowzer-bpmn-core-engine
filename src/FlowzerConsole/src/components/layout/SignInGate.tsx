@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { useSession } from '@/stores/session';
@@ -10,6 +12,21 @@ export function SignInGate({ status }: { status: 'unknown' | 'anonymous' | 'sign
   const signIn = useSession((state) => state.signIn);
   const sessionError = useSession((state) => state.sessionError);
   const refresh = useSession((state) => state.refresh);
+  const [notice] = useState(() => {
+    if (window.location.pathname !== '/') return null;
+    if (window.location.search === '?signin=denied')
+      return 'Die Anmeldung wurde abgebrochen oder nicht erlaubt. Sie können es erneut versuchen.';
+    if (window.location.search === '?signin=retry')
+      return 'Die Anmeldung konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.';
+    if (window.location.search === '?signin=rejected')
+      return 'Die Anmeldung wurde abgelehnt. Bitte wenden Sie sich an die Administration.';
+    return null;
+  });
+
+  // Das Kennzeichen weder beim Neuladen noch als returnTo erneut verwenden.
+  useEffect(() => {
+    if (notice) window.history.replaceState(window.history.state, '', '/');
+  }, [notice]);
 
   if (sessionError) {
     return <div className="grid h-screen place-items-center px-6">
@@ -41,9 +58,11 @@ export function SignInGate({ status }: { status: 'unknown' | 'anonymous' | 'sign
         <Button onClick={() => void signIn()} className="w-full justify-center">
           Anmelden
         </Button>
-        <p className="text-muted mt-4 text-sm">
-          Wird die Anmeldung abgelehnt, wenden Sie sich bitte an die Administration.
-        </p>
+        {notice && (
+          <p role="alert" className="text-muted mt-4 text-sm">
+            {notice}
+          </p>
+        )}
       </div>
     </div>
   );
