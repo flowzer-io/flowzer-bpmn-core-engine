@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { useSession } from '@/stores/session';
@@ -10,6 +12,13 @@ export function SignInGate({ status }: { status: 'unknown' | 'anonymous' | 'sign
   const signIn = useSession((state) => state.signIn);
   const sessionError = useSession((state) => state.sessionError);
   const refresh = useSession((state) => state.refresh);
+  const [rejected] = useState(() =>
+    window.location.pathname === '/' && window.location.search === '?signin=rejected');
+
+  // Das Kennzeichen weder beim Neuladen noch als returnTo erneut verwenden.
+  useEffect(() => {
+    if (rejected) window.history.replaceState(window.history.state, '', '/');
+  }, [rejected]);
 
   if (sessionError) {
     return <div className="grid h-screen place-items-center px-6">
@@ -41,9 +50,11 @@ export function SignInGate({ status }: { status: 'unknown' | 'anonymous' | 'sign
         <Button onClick={() => void signIn()} className="w-full justify-center">
           Anmelden
         </Button>
-        <p className="text-muted mt-4 text-sm">
-          Wird die Anmeldung abgelehnt, wenden Sie sich bitte an die Administration.
-        </p>
+        {rejected && (
+          <p role="alert" className="text-muted mt-4 text-sm">
+            Die Anmeldung wurde abgelehnt. Bitte wenden Sie sich an die Administration.
+          </p>
+        )}
       </div>
     </div>
   );

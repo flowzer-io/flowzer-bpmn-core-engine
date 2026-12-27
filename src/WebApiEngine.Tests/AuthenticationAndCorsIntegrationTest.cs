@@ -797,14 +797,24 @@ public class AuthenticationAndCorsIntegrationTest
         return new TestWebApplicationFactory(storage, environmentName, settings, useStaticSigningKey: true);
     }
 
-    // Testzweck: Nur fachliche PAR-Ablehnungen liefern den stabilen, detailfreien Fehlervertrag.
+    // Testzweck: Nur HTML-Navigation erhält bei PAR-Ablehnung ein festes Ziel ohne returnTo oder Providerwerte.
+    [TestCase(400, "invalid_request", 302, "text/html,application/xhtml+xml,*/*;q=0.8")]
+    [TestCase(400, "invalid_request", 302, "text/html", "navigate")]
+    [TestCase(400, "invalid_request", 502, "text/html", "cors")]
+    [TestCase(400, "invalid_request", 502, "text/html", "same-origin")]
+    [TestCase(400, "invalid_request", 502, "application/json", "navigate")]
+    [TestCase(400, "invalid_request", 502, "application/json")]
+    [TestCase(400, "invalid_request", 502, "*/*")]
+    [TestCase(400, "invalid_request", 502, "text/html;q=0,application/json")]
+    [TestCase(503, "invalid_request", 500, "text/html")]
     [TestCase(400, "invalid_redirect_uri", 502)]
     [TestCase(400, "invalid_request", 502)]
     [TestCase(400, "unsafe-marker", 500)]
     [TestCase(400, "server_error", 500)]
     [TestCase(503, "invalid_redirect_uri", 500)]
     [TestCase(0, "", 500)]
-    public async Task BffLogin_ParFailure(int status, string error, int expected)
+    public async Task BffLogin_ParFailure(int status, string error, int expected,
+        string? accept = null, string? fetchMode = null)
     {
         var logger = new CapturingLogger<BffController>();
         await using var factory = CreateBffFactory(new TestStorage(), configureTestServices: services =>
@@ -821,19 +831,26 @@ public class AuthenticationAndCorsIntegrationTest
                 }));
         });
         using var client = CreateSecureCookieClient(factory);
-        var response = await client.GetAsync("/bff/login");
+        if (accept is not null) client.DefaultRequestHeaders.Accept.ParseAdd(accept);
+        if (fetchMode is not null) client.DefaultRequestHeaders.Add("Sec-Fetch-Mode", fetchMode);
+        var response = await client.GetAsync("/bff/login?returnTo=/unsafe-marker");
         ((int)response.StatusCode).Should().Be(expected);
-        if (expected == 502)
+        if (expected == 302)
+            response.Headers.Location!.OriginalString.Should().Be("/?signin=rejected");
+        else if (expected == 502)
             await AssertRejection(response, logger, error, error == "invalid_request" ? "redacted" : "Invalid parameter: redirect_uri");
         else
             logger.Entries.Should().BeEmpty();
     }
 
-    // Testzweck: Erst nach gültiger Korrelation darf der Callback eine Ablehnung melden.
+    // Testzweck: Erst nach gültiger Korrelation darf der Callback zur Anmeldung führen, für APIs bleibt es bei JSON.
+    [TestCase(true, "invalid_request", 302, "text/html")]
+    [TestCase(true, "access_denied", 302, "text/html")]
+    [TestCase(false, "access_denied", 500, "text/html")]
     [TestCase(true, "access_denied", 502)]
     [TestCase(false, "access_denied", 500)]
     [TestCase(true, "temporarily_unavailable", 500)]
-    public async Task BffLogin_CallbackFailure(bool validState, string error, int expected)
+    public async Task BffLogin_CallbackFailure(bool validState, string error, int expected, string? accept = null)
     {
         var logger = new CapturingLogger<BffController>();
         await using var factory = CreateBffFactory(new TestStorage(), configureTestServices: services =>
@@ -848,9 +865,12 @@ public class AuthenticationAndCorsIntegrationTest
             ["error_description"] = "Invalid parameter: redirect_uri\r\nunsafe-marker" + new string('x', 500),
             ["error_uri"] = "https://example.invalid/unsafe-marker"
         });
+        if (accept is not null) client.DefaultRequestHeaders.Accept.ParseAdd(accept);
         var response = await client.PostAsync("/bff/signin-oidc", form);
         ((int)response.StatusCode).Should().Be(expected);
-        if (expected == 502)
+        if (expected == 302)
+            response.Headers.Location!.OriginalString.Should().Be("/?signin=rejected");
+        else if (expected == 502)
             await AssertRejection(response, logger, error, "redacted");
         else
             logger.Entries.Should().BeEmpty();
@@ -859,6 +879,7 @@ public class AuthenticationAndCorsIntegrationTest
     private static async Task AssertRejection(HttpResponseMessage response,
         CapturingLogger<BffController> logger, string error, string description)
     {
+        response.Headers.Location.Should().BeNull();
         response.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
         var body = await response.Content.ReadAsStringAsync();
         body.Should().NotContain(error).And.NotContain("unsafe-marker").And.NotContain("redirect_uri");
