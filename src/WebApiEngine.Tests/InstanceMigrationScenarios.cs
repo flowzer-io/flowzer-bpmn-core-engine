@@ -401,11 +401,19 @@ internal static class InstanceMigrationScenarios
         var engine = new BpmnBusinessLogic(provider);
         await DeployAsync(provider, engine, new Model.Version(1, 0), TimerXml(withBoundaryTimer: false));
         var instance = await engine.StartProcessInstance(MetaDefinitionId);
-        await DeployAsync(provider, engine, new Model.Version(2, 0), EventSubProcessTimerXml());
+        var target = await DeployAsync(provider, engine, new Model.Version(2, 0), EventSubProcessTimerXml());
 
         var notices = (await engine.PreviewInstanceMigration([instance.InstanceId])).Instances.Single().Notices;
         notices.Where(notice => notice.Code == InstanceMigrationCodes.TimerRecalculated)
             .Select(notice => notice.FlowNodeId).Should().BeEquivalentTo(["Wait", "TimeoutStart"]);
+
+        (await engine.MigrateInstances([instance.InstanceId], target.Id, Guid.NewGuid()))
+            .Instances.Single().Migrated.Should().BeTrue();
+
+        using var reader = provider.GetTransactionalStorage();
+        (await reader.SubscriptionStorage.GetTimerSubscriptions(instance.InstanceId))
+            .Where(timer => timer.FlowNodeId == "TimeoutStart")
+            .Should().ContainSingle().Which.DefinitionId.Should().Be(target.Id);
     }
 
     /// <summary>Eine Instanz, die bereits auf der deployten Version laeuft, ist kein Umzug.</summary>

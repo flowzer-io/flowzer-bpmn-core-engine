@@ -88,7 +88,8 @@ public sealed class InstanceMigrationTest
         await InstanceMigrationScenarios.EventSubProcessTimerHistoryAsync(new FileSystemTransactionalStorageProvider());
     }
 
-    // Testzweck: Ein neuer unterbrechender Timer-Start wird einmal für den Prozess gemeldet.
+    // Testzweck: Ein neuer unterbrechender Timer-Start wird einmal für den Prozess gemeldet
+    // und beim Umzug mit der Zielversion gespeichert.
     [Test]
     public async Task Migration_ShouldAnnounceEventSubProcessTimer()
     {
