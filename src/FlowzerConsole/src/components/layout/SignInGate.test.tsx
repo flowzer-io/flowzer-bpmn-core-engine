@@ -14,8 +14,8 @@ it('omits rejection help before sign-in', () => {
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-// Testzweck: Beide Hinweise erscheinen einmal ohne neuen Login, bei Abbruch ohne Konfigurationshinweis.
-it.each(['rejected', 'denied'])('shows %s help once without restarting sign-in', (marker) => {
+// Testzweck: Jeder Hinweis erscheint einmal ohne neuen Login, nur bei Ablehnung mit Verweis auf die Administration.
+it.each(['rejected', 'denied', 'retry'])('shows %s help once without restarting sign-in', (marker) => {
   const original = useSession.getState().signIn;
   const signIn = vi.fn(async () => {});
   useSession.setState({ signIn });
@@ -27,6 +27,9 @@ it.each(['rejected', 'denied'])('shows %s help once without restarting sign-in',
     if (marker === 'denied') {
       expect(alert).toHaveTextContent(/abgebrochen oder nicht erlaubt.*erneut versuchen/i);
       expect(screen.queryByText(/Administration|Konfiguration/i)).toBeNull();
+    } else if (marker === 'retry') {
+      expect(alert).toHaveTextContent(/nicht abgeschlossen.*versuchen Sie es erneut/i);
+      expect(screen.queryByText(/Administration|Konfiguration/i)).toBeNull();
     } else {
       expect(alert).toHaveTextContent(/Anmeldung wurde abgelehnt.*Administration/i);
     }
@@ -34,7 +37,7 @@ it.each(['rejected', 'denied'])('shows %s help once without restarting sign-in',
     view.unmount();
     render(<SignInGate status="anonymous" />);
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.queryByText(/Administration|abgebrochen/i)).toBeNull();
+    expect(screen.queryByText(/Administration|abgebrochen|abgeschlossen/i)).toBeNull();
     expect(signIn).not.toHaveBeenCalled();
   } finally {
     useSession.setState({ signIn: original });

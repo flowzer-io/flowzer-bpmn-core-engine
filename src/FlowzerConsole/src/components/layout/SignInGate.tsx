@@ -16,6 +16,8 @@ export function SignInGate({ status }: { status: 'unknown' | 'anonymous' | 'sign
     if (window.location.pathname !== '/') return null;
     if (window.location.search === '?signin=denied')
       return 'Die Anmeldung wurde abgebrochen oder nicht erlaubt. Sie können es erneut versuchen.';
+    if (window.location.search === '?signin=retry')
+      return 'Die Anmeldung konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.';
     if (window.location.search === '?signin=rejected')
       return 'Die Anmeldung wurde abgelehnt. Bitte wenden Sie sich an die Administration.';
     return null;

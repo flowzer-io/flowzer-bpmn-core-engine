@@ -846,6 +846,10 @@ public class AuthenticationAndCorsIntegrationTest
     // Testzweck: Erst nach gültiger Korrelation darf der Callback zur Anmeldung führen, für APIs bleibt es bei JSON.
     [TestCase(true, "invalid_request", 302, "text/html")]
     [TestCase(true, "access_denied", 302, "text/html")]
+    [TestCase(true, "login_required", 302, "text/html")]
+    [TestCase(true, "interaction_required", 302, "text/html")]
+    [TestCase(true, "consent_required", 302, "text/html")]
+    [TestCase(true, "account_selection_required", 302, "text/html")]
     [TestCase(false, "access_denied", 500, "text/html")]
     [TestCase(true, "access_denied", 502)]
     [TestCase(false, "access_denied", 500)]
@@ -870,7 +874,12 @@ public class AuthenticationAndCorsIntegrationTest
         ((int)response.StatusCode).Should().Be(expected);
         if (expected == 302)
             response.Headers.Location!.OriginalString.Should().Be(
-                error == "access_denied" ? "/?signin=denied" : "/?signin=rejected");
+                error switch
+                {
+                    "access_denied" => "/?signin=denied",
+                    "invalid_request" => "/?signin=rejected",
+                    _ => "/?signin=retry"
+                });
         else if (expected == 502)
             await AssertRejection(response, logger, error, "redacted");
         else

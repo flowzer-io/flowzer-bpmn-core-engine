@@ -46,9 +46,13 @@ public static class ApiExceptionHandlingExtensions
                             value.MediaType.Equals("text/html", StringComparison.OrdinalIgnoreCase)
                             && (value.Quality ?? 1) > 0) == true)
                     {
-                        context.Response.Redirect(rejection.Error == "access_denied"
-                            ? "/?signin=denied"
-                            : "/?signin=rejected");
+                        context.Response.Redirect(rejection.Error switch
+                        {
+                            "access_denied" => "/?signin=denied",
+                            "login_required" or "interaction_required" or "consent_required"
+                                or "account_selection_required" => "/?signin=retry",
+                            _ => "/?signin=rejected"
+                        });
                         return;
                     }
 

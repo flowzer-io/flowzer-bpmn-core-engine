@@ -177,8 +177,10 @@ bei einem Abbruch nicht; die Compose-Logs liegen trotzdem vor.
    `bff.authorization-rejected`. Die Weiterleitung (302) setzt explizit akzeptiertes
    `text/html` voraus. Ist `Sec-Fetch-Mode` vorhanden, muss der Wert `navigate` sein.
    Bei `access_denied` führt `/?signin=denied` zu einem Hinweis auf Abbruch oder fehlende
-   Erlaubnis ohne Verweis auf die Administration. Bei anderen Ablehnungen bleibt es bei
-   `/?signin=rejected`. Die Konsole zeigt den jeweiligen Hinweis nur einmal und entfernt
+   Erlaubnis ohne Verweis auf die Administration. Verlangt der Anmeldedienst nur eine weitere
+   Eingabe (`login_required`, `interaction_required`, `consent_required`,
+   `account_selection_required`), rät `/?signin=retry` zu einem neuen Versuch. Bei anderen
+   Ablehnungen bleibt es bei `/?signin=rejected`. Die Konsole zeigt den jeweiligen Hinweis nur einmal und entfernt
    das Kennzeichen aus der Adresse. Eine neue Anmeldung startet erst auf Klick. Anfrage-
    und Providerwerte werden nicht weitergereicht.
 7. **Npgsql-Hinweis:** `--migrate` und `--check-config` schreiben „Cannot load library
