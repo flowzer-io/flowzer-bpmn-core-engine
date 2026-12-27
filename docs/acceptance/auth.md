@@ -174,10 +174,12 @@ bei einem Abbruch nicht; die Compose-Logs liegen trotzdem vor.
 6. **Abgelehnte Autorisierung (#355):** Bei der Abnahme lieferte `/bff/login` nach einer
    PAR-Ablehnung noch 500. Inzwischen erhalten API-Aufrufe bei erkannter Ablehnung im PAR
    oder nach gültiger Callback-Korrelation 502 `application/problem+json` mit dem Code
-   `bff.authorization-rejected`. Die Weiterleitung (302 auf `/?signin=rejected`) setzt
-   explizit akzeptiertes `text/html` voraus. Ist `Sec-Fetch-Mode` vorhanden, muss der Wert
-   `navigate` sein. Die Konsole zeigt den Hinweis nur mit diesem Kennzeichen an und
-   entfernt es aus der Adresse. Eine neue Anmeldung startet erst auf Klick. Anfrage-
+   `bff.authorization-rejected`. Die Weiterleitung (302) setzt explizit akzeptiertes
+   `text/html` voraus. Ist `Sec-Fetch-Mode` vorhanden, muss der Wert `navigate` sein.
+   Bei `access_denied` führt `/?signin=denied` zu einem Hinweis auf Abbruch oder fehlende
+   Erlaubnis ohne Verweis auf die Administration. Bei anderen Ablehnungen bleibt es bei
+   `/?signin=rejected`. Die Konsole zeigt den jeweiligen Hinweis nur einmal und entfernt
+   das Kennzeichen aus der Adresse. Eine neue Anmeldung startet erst auf Klick. Anfrage-
    und Providerwerte werden nicht weitergereicht.
 7. **Npgsql-Hinweis:** `--migrate` und `--check-config` schreiben „Cannot load library
    libgssapi_krb5.so.2“ nach stderr, weil das Runtime-Image die Kerberos-Bibliothek nicht

@@ -12,13 +12,19 @@ export function SignInGate({ status }: { status: 'unknown' | 'anonymous' | 'sign
   const signIn = useSession((state) => state.signIn);
   const sessionError = useSession((state) => state.sessionError);
   const refresh = useSession((state) => state.refresh);
-  const [rejected] = useState(() =>
-    window.location.pathname === '/' && window.location.search === '?signin=rejected');
+  const [notice] = useState(() => {
+    if (window.location.pathname !== '/') return null;
+    if (window.location.search === '?signin=denied')
+      return 'Die Anmeldung wurde abgebrochen oder nicht erlaubt. Sie können es erneut versuchen.';
+    if (window.location.search === '?signin=rejected')
+      return 'Die Anmeldung wurde abgelehnt. Bitte wenden Sie sich an die Administration.';
+    return null;
+  });
 
   // Das Kennzeichen weder beim Neuladen noch als returnTo erneut verwenden.
   useEffect(() => {
-    if (rejected) window.history.replaceState(window.history.state, '', '/');
-  }, [rejected]);
+    if (notice) window.history.replaceState(window.history.state, '', '/');
+  }, [notice]);
 
   if (sessionError) {
     return <div className="grid h-screen place-items-center px-6">
@@ -50,9 +56,9 @@ export function SignInGate({ status }: { status: 'unknown' | 'anonymous' | 'sign
         <Button onClick={() => void signIn()} className="w-full justify-center">
           Anmelden
         </Button>
-        {rejected && (
+        {notice && (
           <p role="alert" className="text-muted mt-4 text-sm">
-            Die Anmeldung wurde abgelehnt. Bitte wenden Sie sich an die Administration.
+            {notice}
           </p>
         )}
       </div>

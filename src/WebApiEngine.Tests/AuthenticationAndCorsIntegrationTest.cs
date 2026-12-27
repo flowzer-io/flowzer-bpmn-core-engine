@@ -869,7 +869,8 @@ public class AuthenticationAndCorsIntegrationTest
         var response = await client.PostAsync("/bff/signin-oidc", form);
         ((int)response.StatusCode).Should().Be(expected);
         if (expected == 302)
-            response.Headers.Location!.OriginalString.Should().Be("/?signin=rejected");
+            response.Headers.Location!.OriginalString.Should().Be(
+                error == "access_denied" ? "/?signin=denied" : "/?signin=rejected");
         else if (expected == 502)
             await AssertRejection(response, logger, error, "redacted");
         else
