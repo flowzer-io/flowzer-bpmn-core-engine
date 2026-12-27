@@ -370,13 +370,23 @@ internal static class InstanceMigrationScenarios
             .Should().BeEquivalentTo(boundaryTimer ? new[] { "Wait", "Review" } : ["Wait"]);
     }
 
-    internal static async Task EventSubProcessTimerNoticeAsync(ITransactionalStorageProvider provider)
+    internal static async Task EventSubProcessTimerHistoryAsync(ITransactionalStorageProvider provider)
     {
         var engine = new BpmnBusinessLogic(provider);
-        var source = TimerXml(withBoundaryTimer: false);
+        // Der bereits durchlaufene Fork trägt in der Quelle die spätere Teilprozess-ID.
+        var source = TimerXml(withBoundaryTimer: false).Replace("\"Fork\"", "\"Timeout\"");
         await DeployAsync(provider, engine, new Model.Version(1, 0), source);
         var instance = await engine.StartProcessInstance(MetaDefinitionId);
-        var target = source.Replace("</bpmn:process>", """
+        await DeployAsync(provider, engine, new Model.Version(2, 0), EventSubProcessTimerXml());
+
+        var item = (await engine.PreviewInstanceMigration([instance.InstanceId])).Instances.Single();
+        item.Migratable.Should().BeTrue();
+        item.Notices.Where(notice => notice.Code == InstanceMigrationCodes.TimerRecalculated)
+            .Select(notice => notice.FlowNodeId).Should().BeEquivalentTo(["Wait"]);
+    }
+
+    private static string EventSubProcessTimerXml() =>
+        TimerXml(withBoundaryTimer: false).Replace("</bpmn:process>", """
             <bpmn:subProcess id="Timeout" triggeredByEvent="true">
               <bpmn:startEvent id="TimeoutStart" isInterrupting="true">
                 <bpmn:timerEventDefinition><bpmn:timeDuration>PT1M</bpmn:timeDuration></bpmn:timerEventDefinition>
@@ -385,11 +395,25 @@ internal static class InstanceMigrationScenarios
               <bpmn:sequenceFlow id="TimeoutFlow" sourceRef="TimeoutStart" targetRef="TimeoutEnd" />
             </bpmn:subProcess></bpmn:process>
             """);
-        await DeployAsync(provider, engine, new Model.Version(2, 0), target);
+
+    internal static async Task EventSubProcessTimerNoticeAsync(ITransactionalStorageProvider provider)
+    {
+        var engine = new BpmnBusinessLogic(provider);
+        await DeployAsync(provider, engine, new Model.Version(1, 0), TimerXml(withBoundaryTimer: false));
+        var instance = await engine.StartProcessInstance(MetaDefinitionId);
+        var target = await DeployAsync(provider, engine, new Model.Version(2, 0), EventSubProcessTimerXml());
 
         var notices = (await engine.PreviewInstanceMigration([instance.InstanceId])).Instances.Single().Notices;
         notices.Where(notice => notice.Code == InstanceMigrationCodes.TimerRecalculated)
             .Select(notice => notice.FlowNodeId).Should().BeEquivalentTo(["Wait", "TimeoutStart"]);
+
+        (await engine.MigrateInstances([instance.InstanceId], target.Id, Guid.NewGuid()))
+            .Instances.Single().Migrated.Should().BeTrue();
+
+        using var reader = provider.GetTransactionalStorage();
+        (await reader.SubscriptionStorage.GetTimerSubscriptions(instance.InstanceId))
+            .Where(timer => timer.FlowNodeId == "TimeoutStart")
+            .Should().ContainSingle().Which.DefinitionId.Should().Be(target.Id);
     }
 
     /// <summary>Eine Instanz, die bereits auf der deployten Version laeuft, ist kein Umzug.</summary>

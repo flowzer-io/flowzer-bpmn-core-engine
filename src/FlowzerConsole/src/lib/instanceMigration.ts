@@ -162,7 +162,7 @@ const FINDING_TEXT: Record<string, (flowNodeId: string | null | undefined) => st
   ServiceTaskJobInProgress: (node) =>
     `Ein Worker arbeitet gerade an ${step(node, 'einem Service-Task')}. Sein Ergebnis wird auch nach der Migration übernommen; der weitere Weg folgt dann der Zielversion.`,
   TimerRecalculated: (node) =>
-    `Timer an ${step(node, 'einem Schritt')} rechnen nach der Migration mit der Dauer der Zielversion ab dem ursprünglichen Beginn des Wartens und können sofort fällig werden.`,
+    `Für Timer an ${step(node, 'einem Prozesselement')} gilt nach der Migration die Dauer der Zielversion ab dem ursprünglichen Startzeitpunkt des Prozesses oder des betroffenen Elements. Sie können sofort fällig werden.`,
 };
 
 /** Übersetzt einen Befund der API in einen deutschen Satz. */

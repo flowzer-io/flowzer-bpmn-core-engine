@@ -152,6 +152,18 @@ describe('Befunde als deutsche Sätze', () => {
     expect(text).toMatch(/sofort fällig/);
   });
 
+  // Testzweck: Auch beim Ereignisteilprozess gilt die ursprüngliche Zeitbasis,
+  // obwohl kein Schritt auf den Timer warten muss.
+  it('erklärt die Timer-Neuberechnung beim Ereignisteilprozess ohne wartenden Schritt', () => {
+    const text = migrationFindingText({ code: 'TimerRecalculated', flowNodeId: 'TimerStart', message: 'x' });
+
+    expect(text).toContain('„TimerStart“');
+    expect(text).toContain('Dauer der Zielversion');
+    expect(text).toContain('ursprünglichen Startzeitpunkt');
+    expect(text).toContain('sofort fällig');
+    expect(text).not.toMatch(/Warten|Schritt/i);
+  });
+
   // Testzweck: Ein Worker, der gerade arbeitet, verliert seine Arbeit durch die Migration
   // nicht. Der Hinweis darf deshalb nicht das Gegenteil behaupten und zum Abwarten drängen.
   it('sagt bei einem laufenden Worker-Auftrag, dass dessen Ergebnis übernommen wird', () => {

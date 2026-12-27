@@ -520,15 +520,21 @@ public partial class BpmnBusinessLogic
         var tasks = (await storage.SubscriptionStorage.GetAllUserTasks(instance.InstanceId)).ToArray();
         var targetFlowNodes = TopLevelFlowNodesById(targetProcess);
 
-        // Diese Timer hängen am Prozess, nicht an den einzelnen wartenden Aufgaben.
-        foreach (var timer in targetProcess.GetEventSubProcesses()
-                     .Select(subProcess => subProcess.GetEventSubProcessStartEvent())
-                     .OfType<FlowzerTimerStartEvent>())
+        // Wie in GetArmedEventSubProcessStarts zählt auch ein bereits beendeter Kindtoken.
+        foreach (var processToken in instance.Tokens.Where(token =>
+                     token.State == FlowNodeState.Active && token.CurrentBaseElement is Process))
         {
-            notices.Add(new InstanceMigrationFinding(
-                InstanceMigrationCodes.TimerRecalculated,
-                timer.Id,
-                "This event subprocess timer uses the original process token timestamp and may be due immediately."));
+            foreach (var subProcess in targetProcess.GetEventSubProcesses())
+            {
+                if (subProcess.GetEventSubProcessStartEvent() is not FlowzerTimerStartEvent timer) continue;
+                if (instance.Tokens.Any(token => token.ParentTokenId == processToken.Id
+                                                 && token.CurrentBaseElement.Id == subProcess.Id)) continue;
+
+                notices.Add(new InstanceMigrationFinding(
+                    InstanceMigrationCodes.TimerRecalculated,
+                    timer.Id,
+                    "This event subprocess timer uses the original process token timestamp and may be due immediately."));
+            }
         }
 
         foreach (var token in WaitingTokens(instance))

@@ -79,7 +79,17 @@ public sealed class InstanceMigrationTest
         await InstanceMigrationScenarios.NoDraftStorageAsync(new FileSystemTransactionalStorageProvider());
     }
 
-    // Testzweck: Ein neuer unterbrechender Timer-Start wird einmal für den Prozess gemeldet.
+    // Testzweck: Ein abgeschlossener Kindtoken mit der ID des Ereignisteilprozesses verhindert
+    // den Timer-Start und damit auch den Hinweis in der Vorschau.
+    [Test]
+    public async Task Migration_ShouldNotAnnounceEventSubProcessTimerAfterMatchingChild()
+    {
+        using var context = new AuthenticatedWorkflowTestContext();
+        await InstanceMigrationScenarios.EventSubProcessTimerHistoryAsync(new FileSystemTransactionalStorageProvider());
+    }
+
+    // Testzweck: Ein neuer unterbrechender Timer-Start wird einmal für den Prozess gemeldet
+    // und beim Umzug mit der Zielversion gespeichert.
     [Test]
     public async Task Migration_ShouldAnnounceEventSubProcessTimer()
     {
